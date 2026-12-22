@@ -39,6 +39,7 @@ export function all() {
     const spread = max(late.filter(l => l.t > 5), l => Math.abs(l.b)) - min(late.filter(l => l.t > 5), l => Math.abs(l.b)); ok('  and it is steady', spread < 8, spread.toFixed(1) + ' deg of wander');
   }
   const t0 = park(4, beginner(1)).log.find(l => Math.abs(l.b) > 15); ok('sliding within a second of the tap', t0 && t0.t < 1.9, t0 && t0.t.toFixed(2) + ' s');
+  for (const v of [10, 20, 28]) { const l = park(2, t => ({ steer: 1, throttle: 1, hand: t < .6 ? 1 : 0 }), 1, v).log.find(l => Math.abs(l.b) > 12); ok(`handbrake at ${Math.round(v * 3.6)} km/h swings the tail out at once`, l && l.t <= .6, l && l.t.toFixed(1) + ' s'); }
   // throttle steering
   const thr = th => park(6, t => t < 2.5 ? beginner(1)(t) : { steer: 1, throttle: th }).log.at(-1); const a = thr(1), b = thr(.35);
   ok('more throttle, more angle', Math.abs(a.b) > Math.abs(b.b) + 4, `${a.b.toFixed(0)} deg at full, ${b.b.toFixed(0)} at a third`);

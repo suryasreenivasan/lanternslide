@@ -27,7 +27,7 @@ const show = id => { screen = id; document.querySelectorAll('#ui section').forEa
 // ---- roads ----
 function load(id) { if (def?.id === id && !view.world?.stale) return; def = COURSES.find(c => c.id === id); course = buildCourse(def); run = makeRun(course, { assist: +save.set.assist }); run.onEvent = event; view.setCourse(course); drawMapBase(); }
 function reset() { resetRun(run); run.assist = +save.set.assist; view.reset(); acc = 0; rec = []; since = 0; tipStep = tipT = 0; $('#tip').classList.remove('on'); $('#say').classList.remove('on'); Object.assign(prev, { x: run.car.x, z: run.car.z, h: run.car.h }); hud(true); }
-function begin(id) { sound.start(); load(id); save.at = id; store(); show(null); state = 'play'; body.className = 'play' + (touchy ? ' touchy' : ''); reset(); const b = save.best[id]; ghost = b?.ghost ? { d: b.ghost, at: { i: course.start }, o: {} } : null; $('#litof').textContent = course.lanterns.length; if (!def.intro) say(def.name, def.place); }
+function begin(id) { sound.start(); load(id); save.at = id; store(); show(null); state = 'play'; input.rest(); body.className = 'play' + (touchy ? ' touchy' : ''); reset(); const b = save.best[id]; ghost = b?.ghost ? { d: b.ghost, at: { i: course.start }, o: {} } : null; $('#litof').textContent = course.lanterns.length; if (!def.intro) say(def.name, input.kind === 'touch' ? 'Touch to start' : def.place); }
 function restart() { begin(def.id); }
 function pause() { if (state !== 'play' || run.done) return; state = 'pause'; show('pause'); body.classList.remove('play'); sound.hold(true); }
 function resume() { state = 'play'; show(null); body.classList.add('play'); sound.hold(false); acc = 0; sound.start(); }
@@ -117,5 +117,5 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && sta
 
 gfx(); picked = COURSES.some(c => c.id === save.at) ? save.at : COURSES[0].id; load(picked); menu();
 // Handles for the test scripts. `manual` stops the clock so a script can step it.
-window.LS = { view, sound, save, get run() { return run; }, get state() { return state; }, begin, restart, pause, resume, menu, pick, COURSES, tick, set manual(v) { manual = v; }, set auto(v) { autopilot = v ? makeDriver(v === true ? { g: 8.5 } : v) : null; }, go(sec, fps = 60) { for (let i = 0; i < sec * fps; i++) tick(1 / fps); }, ready: true };
+window.LS = { view, sound, input, save, get run() { return run; }, get state() { return state; }, begin, restart, pause, resume, menu, pick, COURSES, tick, set manual(v) { manual = v; }, set auto(v) { autopilot = v ? makeDriver(v === true ? { g: 8.5 } : v) : null; }, go(sec, fps = 60) { for (let i = 0; i < sec * fps; i++) tick(1 / fps); }, ready: true };
 requestAnimationFrame(t => { last = t; loop(t); });
