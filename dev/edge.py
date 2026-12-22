@@ -6,6 +6,7 @@ BROWSERS = [r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C
 
 def serve(port=0):
     class H(http.server.SimpleHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
         extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript"}
         def log_message(s, *a): pass
         def end_headers(s): s.send_header("Cache-Control", "no-store"); super().end_headers()
@@ -76,6 +77,9 @@ class Page:
                 if self.js(code): return
             except RuntimeError as e:
                 if "closed" in str(e): raise
+            if any("Failed to load" in l for l in self.logs) and getattr(self, "again", 0) < 5:   # a virus scanner can cut off the first request for a new file
+                self.again = getattr(self, "again", 0) + 1; self.logs.clear(); time.sleep(.4); self.cmd("Page.navigate", url=self.url)
+            if any(l.startswith("error") for l in self.logs): time.sleep(1); break
             time.sleep(.15)
         raise RuntimeError(f"timed out waiting for {code}\n" + "\n".join(self.logs))
     def key(self, code, down=True):

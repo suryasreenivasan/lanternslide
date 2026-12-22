@@ -1,0 +1,51 @@
+// The car: an invented little wedge coupe with a lantern basket on its roof. Built from numbers, no model file.
+import { THREE, Mesher, lit, col, U } from './kit.js';
+const RED = col(0xe2452c), CREAM = col(0xf3e6cc), DARK = col(0x161a2a), GLASS = col(0x1a2b47), GREY = col(0x59627a), RIM = col(0xd9cfae), LAMP = col(0xeaf3ff), TAIL = col(0xff2a18), BRASS = col(0xb98a45);
+// aMat: 0 dull, 1 paint, 2 glass, 3 headlamp, 4 tail lamp
+export function makeCarModel(ghost = false) {
+  const body = new Mesher();
+  // lower body, nose to tail: z, half width, underside, shoulder height, middle height
+  const st = [[2.1, .62, .34, .5, .52], [2.02, .76, .24, .56, .59], [1.72, .84, .2, .64, .69], [1.0, .87, .2, .72, .79], [.62, .87, .2, .76, .85], [-.9, .87, .2, .8, .88], [-1.35, .88, .2, .83, .9], [-1.9, .84, .24, .82, .87], [-2.08, .78, .32, .76, .8]];
+  const ring = ([z, w, y0, y1, y2]) => [[0, y0, z], [w * .92, y0, z], [w, y0 + (y1 - y0) * .42, z], [w * .985, y0 + (y1 - y0) * .58, z], [w * .9, y1, z], [w * .55, y2, z], [0, y2 + .005, z]];
+  for (let i = 0; i + 1 < st.length; i++) {
+    const A = ring(st[i]), B = ring(st[i + 1]);
+    for (let j = 0; j + 1 < A.length; j++) {
+      const k = j === 0 ? DARK : j === 1 ? CREAM : j === 5 && i < 4 ? CREAM : RED, m = j ? 1 : 0;
+      body.quad(A[j], B[j], B[j + 1], A[j + 1], k, m);
+      const f = q => [-q[0], q[1], q[2]]; body.quad(f(A[j]), f(A[j + 1]), f(B[j + 1]), f(B[j]), k, m);
+    }
+  }
+  for (const [s, d] of [[st[0], 1], [st.at(-1), -1]]) { const r = ring(s), f = r.map(q => [-q[0], q[1], q[2]]).reverse(), all = [...r, ...f]; for (let i = 1; i + 1 < all.length; i++) d > 0 ? body.tri(all[0], all[i + 1], all[i], DARK, 0) : body.tri(all[0], all[i], all[i + 1], DARK, 0); }
+  // cabin: glass frustum, roof, pillars
+  const g0 = [[-.74, .84, .72], [.74, .84, .72], [.76, .87, -1.3], [-.76, .87, -1.3]], g1 = [[-.55, 1.24, -.02], [.55, 1.24, -.02], [.57, 1.25, -.78], [-.57, 1.25, -.78]];
+  body.quad(g0[1], g1[1], g1[0], g0[0], GLASS, 2); body.quad(g0[2], g1[2], g1[1], g0[1], GLASS, 2); body.quad(g0[3], g1[3], g1[2], g0[2], GLASS, 2); body.quad(g0[0], g1[0], g1[3], g0[3], GLASS, 2);
+  body.box(0, 1.265, -.4, 1.16, .05, .82, RED, 1, [.94, .94]);
+  const bar = (a, b, w) => { for (const s of [1, -1]) { const A = [a[0] * s, a[1], a[2]], B = [b[0] * s, b[1], b[2]], o = [.012 * s, .012, 0]; const q = [[A[0] + o[0], A[1] + o[1], A[2] - w], [A[0] + o[0], A[1] + o[1], A[2] + w], [B[0] + o[0], B[1] + o[1], B[2] + w * .8], [B[0] + o[0], B[1] + o[1], B[2] - w * .8]]; s > 0 ? body.quad(q[0], q[3], q[2], q[1], RED, 1) : body.quad(q[0], q[1], q[2], q[3], RED, 1); } };
+  bar([.75, .85, .68], [.56, 1.25, -.02], .05); bar([.76, .86, -.35], [.57, 1.25, -.42], .06); bar([.77, .87, -1.18], [.58, 1.25, -.74], .13);
+  // wheel arches, skirts, lip, wing, mirrors
+  for (const s of [1, -1]) for (const z of [1.22, -1.3]) for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI, b = (i + 1) / 7 * Math.PI, r0 = .37, r1 = .46, X = .9 * s, x2 = .8 * s, P = (r, t, x) => [x, .31 + Math.sin(t) * r, z + Math.cos(t) * r]; const q = [P(r0, a, X), P(r1, a, X * .985), P(r1, b, X * .985), P(r0, b, X)], c = [P(r1, a, X * .985), P(r1, a, x2), P(r1, b, x2), P(r1, b, X * .985)]; if (s > 0) { body.quad(...q, RED, 1); body.quad(...c, RED, 1); } else { body.quad(q[0], q[3], q[2], q[1], RED, 1); body.quad(c[0], c[3], c[2], c[1], RED, 1); }
+    if (!i) { const d = []; for (let j = 0; j <= 10; j++) { const t = j / 10 * Math.PI; d.push([s * .885, .31 + Math.sin(t) * .38, z + Math.cos(t) * .38]); } for (let j = 1; j < 10; j++) s > 0 ? body.tri(d[0], d[j], d[j + 1], DARK) : body.tri(d[0], d[j + 1], d[j], DARK); } }
+  body.box(0, .23, 2.02, 1.56, .05, .3, DARK); body.box(0, .4, 2.09, 1.1, .1, .06, DARK);
+  for (const s of [1, -1]) { body.box(.89 * s, .23, -.04, .08, .1, 1.7, DARK); body.box(.86 * s, .92, .42, .2, .11, .12, RED, 1); body.box(.56 * s, .97, -1.86, .05, .2, .16, DARK);
+    body.box(.55 * s, .74, 1.72, .3, .15, .16, RED, 1); body.box(.55 * s, .745, 1.805, .24, .105, .02, LAMP, 3); body.box(.5 * s, .68, -2.07, .44, .12, .04, TAIL, 4); body.box(.34 * s, .26, -2.1, .11, .09, .1, GREY); }
+  body.box(0, 1.08, -1.88, 1.5, .035, .32, RED, 1); body.box(0, .33, -2.05, 1.4, .16, .1, DARK);
+  // lantern basket
+  for (const s of [1, -1]) { body.box(.3 * s, 1.33, -.4, .035, .1, .5, BRASS); for (const z of [-.62, -.18]) body.box(.24 * s, 1.5, z + .0, .025, .34, .025, BRASS); }
+  body.box(0, 1.36, -.4, .56, .03, .56, BRASS); body.lathe([[.3, 1.67, BRASS, 0], [.24, 1.74, BRASS, 0], [.0, 1.84, BRASS, 0]], 8, 0, -.4);
+  const uniforms = { uBrake: { value: 0 }, uLampOn: { value: 1 } };
+  const mat = ghost ? new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U, uA: { value: .3 } }, vertexShader: 'varying vec3 vN,vP; void main(){ vec4 w=modelMatrix*vec4(position,1.); vN=mat3(modelMatrix)*normal; vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: 'varying vec3 vN,vP; uniform float uA; void main(){ float f=1.-abs(dot(normalize(vN),normalize(cameraPosition-vP))); gl_FragColor=vec4(vec3(.62,.84,1.),uA*(.25+f*1.1)); }' })
+    : lit({ attr: 'attribute float aMat;', varying: 'varying float vM;', vert: 'vM=aMat;', uniforms, pre: 'uniform float uBrake;', frag: `
+    vec3 R=reflect(-V,n); float fr=pow(1.-max(dot(n,V),0.),3.); 
+    if(vM>.5&&vM<2.5){ vec3 sky=mix(uFog,uSky*1.1,smoothstep(-.1,.7,R.y))+uFogGlow*pow(max(dot(R,uMoon),0.),24.)*1.6+lampAt(vP+R*5.)*1.4*smoothstep(-.3,.5,R.y); add+=sky*(vM<1.5?.1+.5*fr:.28+.6*fr); }
+    if(vM>2.5&&vM<3.5) add+=vec3(.9,.95,1.); if(vM>3.5) add+=vec3(.5,.05,.03)+vec3(.6,.25,.15)*uBrake;` });
+  const root = new THREE.Group(), shell = new THREE.Group(); root.add(shell); shell.add(new THREE.Mesh(body.geo(), mat));
+  // wheels
+  const w = new Mesher(), W = .115, turn = q => q; { const N = 16, P = (r, i, x) => { const a = i / N * 6.28318; return [x, Math.cos(a) * r, Math.sin(a) * r]; };
+    for (let i = 0; i < N; i++) { w.quad(P(.31, i, -W), P(.31, i + 1, -W), P(.31, i + 1, W), P(.31, i, W), DARK); for (const s of [1, -1]) { const q = [P(.31, i, W * s), P(.31, i + 1, W * s), P(.21, i + 1, W * s * 1.02), P(.21, i, W * s * 1.02)], sp = i % 4 < 2, r = [P(.21, i, W * s * 1.02), P(.21, i + 1, W * s * 1.02), [W * s * .7, 0, 0]]; if (s > 0) { w.quad(...q, DARK); w.tri(...r, sp ? RIM : DARK, sp ? 1 : 0); } else { w.quad(q[0], q[3], q[2], q[1], DARK); w.tri(r[0], r[2], r[1], sp ? RIM : DARK, sp ? 1 : 0); } } } }
+  const wg = w.geo(), wheels = [[.79, 1.22], [-.79, 1.22], [.79, -1.3], [-.79, -1.3]].map(([x, z]) => { const h = new THREE.Group(), m = new THREE.Mesh(wg, mat); h.position.set(x, .31, z); h.add(m); root.add(h); return { h, m }; });
+  let spinF = 0, spinR = 0;
+  return { root, shell, uniforms, mat, setMotion(c, dt) {
+    shell.rotation.set(-c.pitch * .0085, 0, c.roll * .0135, 'YXZ'); shell.position.y = -Math.abs(c.roll) * .002;
+    spinF += c.wf * dt; spinR += c.w * dt; for (let i = 0; i < 4; i++) { const f = i < 2; wheels[i].h.rotation.y = f ? c.delta : 0; wheels[i].m.rotation.x = f ? spinF : spinR; wheels[i].h.position.y = .31 + (i % 2 ? 1 : -1) * c.roll * .0012; }
+  } };
+}

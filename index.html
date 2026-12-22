@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Lanternslide</title>
+<meta name="description" content="A night drifting game. You carry a flame that only burns while you slide. Use it to light the road.">
+<meta name="theme-color" content="#101a3a"><meta property="og:title" content="Lanternslide"><meta property="og:description" content="You carry a flame that only burns while you slide. Light the road."><meta property="og:image" content="docs/slide.jpg">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101a3a'/><path d='M16 4c1 6 8 8 8 15a8 8 0 0 1-16 0c0-4 3-5 4-9 2 1 3 2 3 4 1-3 2-6 1-10z' fill='%23ff9a3c'/></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="menu">
+<canvas id="view" aria-label="The road at night"></canvas>
+<div id="hud" aria-hidden="true">
+  <div id="score"><b id="sc">0</b><span id="time">0:00</span></div>
+  <div id="chain"><b id="pot">0</b><em id="mult">×1</em><span id="chainmsg"></span></div>
+  <div id="lamps"><canvas id="map" width="220" height="220"></canvas><span><b id="litn">0</b> of <i id="litof">0</i> lanterns</span></div>
+  <div id="flame"><svg viewBox="0 0 32 40"><path id="fl" d="M16 1c1 8 11 11 11 22a11 11 0 0 1-22 0c0-6 4-8 5-13 3 1 4 4 4 6 2-4 3-9 2-15z"/></svg><div id="bar"><i id="heat"></i><u style="left:42%"></u><u style="left:72%"></u></div><div id="breath"><i></i></div><div id="keys"><span style="left:42%">tall</span><span style="left:72%">high</span></div></div>
+  <div id="speed"><b>0</b> km/h</div>
+  <div id="say"></div><div id="tip"></div><div id="floats"></div>
+</div>
+<div id="touch"><div id="tsteer"><i></i></div><button data-pedal="b">Brake</button><button data-pedal="h">Hand&shy;brake</button><button id="tpause" aria-label="Pause">II</button><button id="tretry" aria-label="Restart">↺</button></div>
+<main id="ui">
+  <section id="title" class="on"><header><h1>Lantern<span>slide</span></h1><p>You carry a flame that only burns while you slide.<br>Light the road.</p></header>
+    <div id="courses" role="list"></div>
+    <div class="row"><button id="go" class="main">Drive</button><button data-go="settings">Settings</button></div>
+    <p class="keys"><kbd>↑</kbd> go <kbd>←</kbd><kbd>→</kbd> steer <kbd>Space</kbd> handbrake <kbd>↓</kbd> brake <kbd>R</kbd> restart <kbd>Esc</kbd> pause</p></section>
+  <section id="pause"><h2>Paused</h2><button id="resume" class="main">Keep driving</button><button id="again">Restart</button><button data-go="settings">Settings</button><button id="quit">All roads</button></section>
+  <section id="settings"><h2>Settings</h2>
+    <label>Effects volume<input type="range" id="sfx" min="0" max="1" step=".05"></label><label>Music volume<input type="range" id="music" min="0" max="1" step=".05"></label>
+    <label>Driving help<select id="assist"><option value="1">On: catches slides for you</option><option value="0">Off: you can spin</option></select></label>
+    <label>Motion<select id="motion"><option value="auto">Match this device</option><option value="full">Full: shake and speed blur</option><option value="calm">Calm: steady camera</option></select></label>
+    <label>Picture<select id="gfx"><option value="auto">Automatic</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3">Full</option></select></label>
+    <label>Ghost of your best run<select id="ghost"><option value="1">Show</option><option value="0">Hide</option></select></label>
+    <button id="back" class="main">Done</button></section>
+  <section id="result"><h2 id="rname"></h2><div id="medal"></div><b id="rscore"></b><p id="rnote"></p><dl id="rstats"></dl><div class="row"><button id="next" class="main">Next road</button><button id="retry">Again <kbd>R</kbd></button><button id="roads">All roads</button></div></section>
+</main>
+<div id="fail" hidden></div>
+<script type="module" src="js/main.js"></script>
+</body></html>
