@@ -15,7 +15,7 @@ export function makeCarModel(ghost = false) {
       const f = q => [-q[0], q[1], q[2]]; body.quad(f(A[j]), f(A[j + 1]), f(B[j + 1]), f(B[j]), k, m);
     }
   }
-  for (const [s, d] of [[st[0], 1], [st.at(-1), -1]]) { const r = ring(s), f = r.map(q => [-q[0], q[1], q[2]]).reverse(), all = [...r, ...f]; for (let i = 1; i + 1 < all.length; i++) d > 0 ? body.tri(all[0], all[i + 1], all[i], DARK, 0) : body.tri(all[0], all[i], all[i + 1], DARK, 0); }
+  for (const [s, d] of [[st[0], 1], [st.at(-1), -1]]) { const r = ring(s), f = r.map(q => [-q[0], q[1], q[2]]).reverse(), all = [...r, ...f]; for (let i = 1; i + 1 < all.length; i++) d < 0 ? body.tri(all[0], all[i + 1], all[i], DARK, 0) : body.tri(all[0], all[i], all[i + 1], DARK, 0); }
   // cabin: glass frustum, roof, pillars
   const g0 = [[-.74, .84, .72], [.74, .84, .72], [.76, .87, -1.3], [-.76, .87, -1.3]], g1 = [[-.55, 1.24, -.02], [.55, 1.24, -.02], [.57, 1.25, -.78], [-.57, 1.25, -.78]];
   body.quad(g0[1], g1[1], g1[0], g0[0], GLASS, 2); body.quad(g0[2], g1[2], g1[1], g0[1], GLASS, 2); body.quad(g0[3], g1[3], g1[2], g0[2], GLASS, 2); body.quad(g0[0], g1[0], g1[3], g0[3], GLASS, 2);

@@ -21,8 +21,8 @@ export const LIGHT = /* glsl */`
 uniform sampler2D uLight; uniform vec4 uBox; uniform vec3 uMoon,uMoonCol,uSky,uGround,uFog,uFogGlow,uCar,uCarF,uEmber; uniform float uFogD,uHead,uTime; uniform vec2 uMistY; uniform vec4 uFlame;
 vec3 lampAt(vec3 p){ return texture2D(uLight,(p.xz-uBox.xy)*uBox.zw).rgb; }
 vec3 lightAt(vec3 p, vec3 n, float up){
-  vec3 L = mix(uGround,uSky,n.y*.5+.5) + uMoonCol*max(dot(n,uMoon),0.);
-  L += lampAt(p)*(.62+.38*n.y)*exp(-up*.16)*1.75;
+  vec3 L = mix(uGround,uSky,n.y*.5+.5)*.84 + uMoonCol*max(dot(n,uMoon),0.)*.9;
+  L += lampAt(p)*(.62+.38*n.y)*exp(-up*.16)*2.5;
   vec3 d = p-uCar; float f = dot(d,uCarF); vec2 q = vec2(length(d-uCarF*f), f);
   float cone = smoothstep(.62,.12,q.x/(q.y*1.05+1.2))*smoothstep(.6,3.,f)*smoothstep(52.,9.,f);
   L += vec3(.62,.74,.86)*cone*uHead*(.5+.5*max(dot(n,-normalize(d)),0.));

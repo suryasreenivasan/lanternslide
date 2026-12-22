@@ -56,6 +56,7 @@ export function all() {
   for (const d of COURSES) {
     const c = buildCourse(d), m = closest(c); ok(`${d.name}: the road never runs into itself`, m[0] > 7, `closest ${m[0].toFixed(1)} m, ${c.n} m long, ${c.lanterns.length} lanterns`);
     const e = course(d.id); ok(`${d.name}: a sliding driver finishes`, e.done && e.medal >= 1, `${e.t} s, ${e.score} points, medal ${e.medal}, ${e.lit}/${e.of} lit, x${e.bestMult}, ${e.blown} blown out, ${e.hits} touches`);
+    const q = course(d.id, { keys: true }); ok(`${d.name}: so does one using only on-off keys`, q.done && q.blown <= 3, `${q.t} s, ${q.score} points, medal ${q.medal}, ${q.lit} lit, ${q.blown} blown out, ${q.hits} touches`);
     const f = course(d.id, { grip: true }); ok(`${d.name}: careful driving finishes but wins nothing`, f.done && f.score < d.medals[0], `${f.t} s, ${f.score} points`);
   }
   return out;

@@ -17,7 +17,7 @@ def serve(port=0):
     threading.Thread(target=t.serve_forever, daemon=True).start(); return t
 
 class Page:
-    def __init__(self, path, size=(1366, 768), gpu=True, mobile=False, flags=()):
+    def __init__(self, path, size=(1366, 768), gpu=True, mobile=False, flags=(), limit=100):
         self.http = serve(); self.url = f"http://127.0.0.1:{self.http.server_address[1]}/{path}"; self.logs = []; self.n = 0
         exe = next(b for b in BROWSERS if os.path.exists(b) or shutil.which(b)); self.dir = tempfile.mkdtemp(prefix="lslide")
         self.p = subprocess.Popen([exe, "--headless=new", "--remote-debugging-port=0", "--no-first-run", "--mute-audio", "--disable-extensions", "--disable-component-update", "--disable-sync",
@@ -33,6 +33,7 @@ class Page:
         self.s.sendall(f"GET {t['webSocketDebuggerUrl'].split(str(self.port))[1]} HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {base64.b64encode(os.urandom(16)).decode()}\r\nSec-WebSocket-Version: 13\r\n\r\n".encode())
         while b"\r\n\r\n" not in self.buf: self.buf += self.s.recv(4096)
         self.buf = self.buf.split(b"\r\n\r\n", 1)[1]
+        self.guard = threading.Timer(limit, lambda: (print('time limit reached, closing the browser', flush=True), self.close(), os._exit(3))); self.guard.daemon = True; self.guard.start()   # never leave a browser behind
         self.cmd("Runtime.enable"); self.cmd("Log.enable"); self.cmd("Page.enable"); self.size(*size, mobile=mobile)
         self.cmd("Page.navigate", url=self.url)
     def size(self, w, h, mobile=False, dpr=1):
@@ -90,6 +91,7 @@ class Page:
         pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True); png = str(path).endswith("png")
         pathlib.Path(path).write_bytes(base64.b64decode(self.cmd("Page.captureScreenshot", **({"format": "png"} if png else {"format": "jpeg", "quality": quality}))["data"]))
     def close(self):
+        if hasattr(self, "guard"): self.guard.cancel()
         try: self.cmd("Browser.close", timeout=5)
         except Exception: pass
         try: self.p.wait(6)
