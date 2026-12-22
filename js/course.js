@@ -1,0 +1,88 @@
+// Courses are written by hand as a list of straights and bends, then turned into a road one sample a metre.
+// L(radius, degrees, options) / R(...) / S(metres, options).
+// options: w width, g grade (minus = downhill), in/out = low lanterns on the inside/outside, tall = tall lanterns outside,
+//          sky = string of lanterns over the road, gate = brazier that keeps what you have earned.
+const L = (r, deg, o = {}) => ({ k: 1 / r, len: r * deg * Math.PI / 180, ...o });
+const R = (r, deg, o = {}) => ({ k: -1 / r, len: r * deg * Math.PI / 180, ...o });
+const S = (len, o = {}) => ({ k: 0, len, ...o });
+
+export const COURSES = [
+  { id: 'yard', name: 'First Light', place: 'The practice road', theme: 'harbour', intro: true, seed: 5, y0: 9, w: 17,
+    medals: [1500, 4500, 9000],
+    segs: [S(46), S(24, { g: -.01 }), L(38, 150, { in: 4, out: 3 }), S(26), R(38, 165, { in: 4, out: 3, gate: 1 }), S(22),
+      L(34, 95, { in: 2, out: 2 }), R(34, 95, { in: 2, out: 2, tall: 1 }), S(40, { sky: 1 }), S(50)] },
+  { id: 'harbour', name: 'Low Tide', place: 'Around the sleeping harbour', theme: 'harbour', seed: 11, y0: 10, w: 14,
+    medals: [9000, 22000, 42000],
+    segs: [S(75), R(44, 80, { in: 3, out: 2 }), S(20), L(36, 105, { in: 3, out: 3 }), S(18), R(30, 90, { in: 2, out: 2, tall: 1 }), S(34, { gate: 1 }),
+      L(52, 75, { in: 2, out: 3 }), R(40, 85, { in: 3, tall: 2, g: -.015 }), S(24, { sky: 1 }), R(34, 70, { in: 2, out: 2 }), L(30, 120, { in: 3, out: 2, tall: 1, w: 15 }), S(26, { gate: 1 }),
+      L(46, 70, { in: 2, out: 2 }), R(28, 125, { in: 3, out: 3, w: 15 }), S(20, { sky: 1 }), L(40, 70, { in: 2, out: 2 }), S(72)] },
+  { id: 'terrace', name: 'Mirror Steps', place: 'Down through the flooded rice terraces', theme: 'terrace', seed: 23, y0: 46, w: 12.5,
+    medals: [12000, 28000, 52000],
+    segs: [S(70, { g: -.02 }), L(34, 70, { in: 2, out: 2, g: -.045 }), R(32, 80, { in: 3, out: 1, g: -.045 }), L(28, 85, { in: 2, out: 2, g: -.045 }), R(30, 80, { in: 2, tall: 1, g: -.04 }), S(30, { gate: 1, g: -.04 }),
+      R(18, 150, { in: 4, out: 3, w: 14, g: -.035 }), S(46, { sky: 1, g: -.05 }), L(18, 165, { in: 4, out: 3, w: 14, g: -.035 }), S(28, { g: -.04 }),
+      R(42, 60, { in: 2, out: 2, g: -.05 }), L(30, 75, { in: 2, tall: 2, g: -.05 }), R(26, 85, { in: 3, out: 2, g: -.045 }), S(18, { gate: 1, g: -.04 }), L(24, 100, { in: 3, out: 2, g: -.04 }), S(16, { sky: 1, g: -.03 }),
+      R(30, 90, { in: 2, out: 2, tall: 1, g: -.03 }), L(38, 60, { in: 2, out: 2, g: -.02 }), S(70)] },
+  { id: 'cedar', name: 'Nine Turns', place: 'The old cedar pass', theme: 'cedar', seed: 37, y0: 78, w: 11,
+    medals: [14000, 32000, 60000],
+    segs: [S(60, { g: -.03 }), R(26, 75, { in: 2, out: 2, g: -.05 }), L(17, 155, { in: 4, out: 3, w: 13, g: -.045 }), S(44, { g: -.06, tall: 1 }), R(16, 170, { in: 4, out: 3, w: 13, g: -.045 }), S(38, { sky: 1, g: -.06 }),
+      L(24, 60, { in: 2, out: 2, g: -.06 }), R(22, 80, { in: 2, tall: 1, g: -.06 }), S(20, { gate: 1, g: -.06 }), L(16, 165, { in: 4, out: 3, w: 13, g: -.045 }), S(52, { g: -.065 }), R(17, 160, { in: 4, out: 3, w: 13, g: -.045 }), S(24, { sky: 1, g: -.06 }),
+      L(28, 70, { in: 2, tall: 2, g: -.06 }), R(24, 75, { in: 2, out: 2, g: -.06 }), S(16, { gate: 1, g: -.05 }), L(20, 110, { in: 3, out: 2, w: 12, g: -.05 }), R(30, 80, { in: 2, out: 2, tall: 1, g: -.04 }), S(66, { sky: 1, g: -.01 })] },
+  { id: 'crown', name: 'Crown of Snow', place: 'The ridge above the clouds', theme: 'snow', seed: 51, y0: 104, w: 10.5,
+    medals: [18000, 42000, 80000],
+    segs: [S(84, { g: -.05 }), L(48, 60, { in: 2, out: 2, g: -.06 }), R(36, 80, { in: 2, tall: 2, g: -.06 }), L(22, 115, { in: 3, out: 3, w: 12, g: -.05 }), R(28, 70, { in: 2, out: 2, g: -.06 }), S(22, { gate: 1, g: -.06 }),
+      R(15, 165, { in: 4, out: 3, w: 12.5, g: -.045 }), S(60, { sky: 1, g: -.07 }), L(15, 170, { in: 4, out: 3, w: 12.5, g: -.045 }), S(30, { tall: 1, g: -.06 }), R(32, 65, { in: 2, out: 2, g: -.06 }), L(26, 70, { in: 2, tall: 1, g: -.06 }), R(22, 75, { in: 2, out: 2, g: -.06 }), L(20, 85, { in: 2, out: 2, g: -.055 }), S(18, { gate: 1, g: -.06 }),
+      L(50, 60, { in: 2, tall: 2, g: -.07 }), R(18, 140, { in: 3, out: 3, w: 12.5, g: -.05 }), S(30, { sky: 1, g: -.06 }), L(24, 95, { in: 3, out: 2, g: -.05 }), R(34, 70, { in: 2, tall: 2, g: -.04 }), S(74, { sky: 1, g: -.01 })] },
+];
+
+export const SHOULDER = 1.1;              // rough strip between the road and the rail
+export const rng = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+const blur = (a, r) => { const n = a.length, o = new Float64Array(n); let s = 0; for (let i = -r; i <= r; i++) s += a[Math.min(n - 1, Math.max(0, i))]; for (let i = 0; i < n; i++) { o[i] = s / (2 * r + 1); s += a[Math.min(n - 1, i + r + 1)] - a[Math.max(0, i - r)]; } return o; };
+
+export function buildCourse(def) {
+  const k0 = [], g0 = [], w0 = [], marks = [];
+  let at = 0;
+  for (const sg of def.segs) {
+    const n = Math.round(sg.len); marks.push([at, n, sg]);
+    for (let i = 0; i < n; i++) { k0.push(sg.k); g0.push(sg.g || 0); w0.push(sg.w || def.w); }
+    at += n;
+  }
+  const n = k0.length, k = blur(blur(k0, 4), 4), g = blur(blur(g0, 12), 12), w = blur(blur(w0, 8), 8);
+  const x = new Float64Array(n), y = new Float64Array(n), z = new Float64Array(n), h = new Float64Array(n);
+  let X = 0, Z = 0, H = 0, Y = def.y0;
+  for (let i = 0; i < n; i++) { x[i] = X; y[i] = Y; z[i] = Z; h[i] = H; const hm = H + k[i] / 2; X += Math.sin(hm); Z += Math.cos(hm); H += k[i]; Y += g[i]; }
+  const c = { def, n, k, g, w, x, y, z, h, start: 22, finish: n - 34, lanterns: [], gates: [], strings: [] };
+  const put = (s, d, kind, hgt) => {
+    s = Math.round(s); if (s < c.start + 14 || s > c.finish - 3) return;
+    const L = { s, d, kind, x: x[s] + Math.cos(h[s]) * d, z: z[s] - Math.sin(h[s]) * d, y: y[s], h: h[s], top: hgt };
+    c.lanterns.push(L); return L;
+  };
+  for (const [a, len, sg] of marks) {
+    const side = Math.sign(sg.k) || 1, half = s => w[Math.round(Math.min(n - 1, s))] / 2;
+    const row = (count, from, to, fn) => { for (let i = 0; i < count; i++) fn(a + len * (count === 1 ? (from + to) / 2 : from + (to - from) * i / (count - 1))); };
+    row(sg.in || 0, .3, .72, s => put(s, side * (half(s) + 1.7), 0, 1.5));
+    row(sg.out || 0, .5, .98, s => put(s, -side * (half(s) + 1.7), 0, 1.5));
+    row(sg.tall || 0, .35, .8, s => put(s, -side * (half(s) + 2.3), 1, 5.2));
+    if (sg.sky) { const s = a + len * .5; const hw = half(s) + 1.9; const set = [-.5, 0, .5].map(f => put(s, f * hw * 1.25, 2, 5 - .55 * (1 - 4 * f * f * .4))).filter(Boolean); if (set.length) c.strings.push({ s: Math.round(s), hw, set }); }
+    if (sg.gate) c.gates.push({ s: Math.round(a + len * .5) });
+  }
+  c.lanterns.sort((p, q) => p.s - q.s); c.lanterns.forEach((l, i) => l.i = i);
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (let i = 0; i < n; i++) { x0 = Math.min(x0, x[i]); x1 = Math.max(x1, x[i]); z0 = Math.min(z0, z[i]); z1 = Math.max(z1, z[i]); }
+  c.box = { x0, x1, z0, z1 };
+  return c;
+}
+
+/** Where is this point on the road? Looks near `hint` only, so a road that doubles back is never confused. */
+export function locate(c, x, z, hint, out = {}, span = 9) {
+  let best = 1e18, bi = hint; const a = Math.max(0, hint - span), b = Math.min(c.n - 1, hint + span);
+  for (let i = a; i <= b; i++) { const dx = x - c.x[i], dz = z - c.z[i], q = dx * dx + dz * dz; if (q < best) { best = q; bi = i; } }
+  const sh = Math.sin(c.h[bi]), ch = Math.cos(c.h[bi]), dx = x - c.x[bi], dz = z - c.z[bi], along = Math.min(.5, Math.max(-.5, dx * sh + dz * ch));
+  out.i = bi; out.s = bi + along; out.d = dx * ch - dz * sh; out.half = c.w[bi] / 2; out.h = c.h[bi] + c.k[bi] * along; out.y = c.y[bi] + c.g[bi] * along;
+  return out;
+}
+
+/** Closest the road comes to itself (edge to edge) between places that are not neighbours. Used by the tests. */
+export function closest(c) {
+  let m = [1e9]; for (let i = 0; i < c.n; i += 3) for (let j = i + 70; j < c.n; j += 3) { const d = Math.hypot(c.x[i] - c.x[j], c.z[i] - c.z[j]) - (c.w[i] + c.w[j]) / 2; if (d < m[0]) m = [d, i, j]; } return m;
+}
