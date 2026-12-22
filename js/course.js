@@ -8,7 +8,7 @@ const S = (len, o = {}) => ({ k: 0, len, ...o });
 
 export const COURSES = [
   { id: 'yard', name: 'First Light', place: 'The practice road', theme: 'harbour', intro: true, seed: 5, y0: 9, w: 17,
-    medals: [1500, 4500, 9000],
+    medals: [1500, 5000, 12000],
     segs: [S(46), S(24, { g: -.01 }), L(38, 150, { in: 4, out: 3 }), S(26), R(38, 165, { in: 4, out: 3, gate: 1 }), S(22),
       L(34, 95, { in: 2, out: 2 }), R(34, 95, { in: 2, out: 2, tall: 1 }), S(40, { sky: 1 }), S(50)] },
   { id: 'harbour', name: 'Low Tide', place: 'Around the sleeping harbour', theme: 'harbour', seed: 11, y0: 10, w: 14,

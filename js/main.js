@@ -1,7 +1,7 @@
 // Ties it together: screens, saved progress, the fixed-step loop, ghosts, and the first lesson.
 import { DT, wrap } from './physics.js';
 import { COURSES, buildCourse, locate } from './course.js';
-import { makeRun, resetRun, stepRun, rescue } from './run.js';
+import { makeRun, resetRun, stepRun } from './run.js';
 import { makeDriver, drive } from './driver.js';
 import { View } from './gfx/view.js';
 import { Sound } from './audio.js';
@@ -15,7 +15,7 @@ const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } c
 
 let view; try { view = new View($('#view')); } catch (e) { $('#fail').hidden = false; $('#fail').textContent = 'Lanternslide needs WebGL, and this browser would not start it. Try turning on hardware acceleration, or another browser.'; throw e; }
 const sound = new Sound(); sound.vol = { sfx: save.set.sfx, music: save.set.music };
-let state = 'menu', run, course, def, demo = makeDriver({ g: 8.5 }), acc = 0, last = 0, prev = { x: 0, z: 0, h: 0 }, rec = [], ghost = null, since = 0, tipStep = 0, tipT = 0, stuck = 0, autopilot = null, picked, manual = false;
+let state = 'menu', run, course, def, demo = makeDriver({ g: 8.5 }), acc = 0, last = 0, prev = { x: 0, z: 0, h: 0 }, rec = [], ghost = null, since = 0, tipStep = 0, tipT = 0, autopilot = null, picked, manual = false;
 const calm = () => save.set.motion === 'calm' || save.set.motion === 'auto' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const input = new Input({ playing: () => state === 'play', blur: () => { if (state === 'play' && run.going && !manual) pause(); },
   key(code) { sound.start(); if (state === 'play') { if (code === 'KeyR' || code === 'Backspace') restart(); if (code === 'Escape' || code === 'KeyP') pause(); } else if (state === 'pause') { if (code === 'Escape' || code === 'KeyP') resume(); if (code === 'KeyR') restart(); } else if (state === 'result' && since > .4) { if (code === 'KeyR') restart(); if (code === 'Escape') menu(); } else if (state === 'menu' && screen === 'title') { const i = COURSES.findIndex(c => c.id === picked); if (code === 'ArrowDown' || code === 'ArrowUp') { const n = COURSES[(i + (code === 'ArrowDown' ? 1 : COURSES.length - 1)) % COURSES.length]; pick(n.id); $(`[data-id=${n.id}]`).focus(); } if (code === 'Enter' && document.activeElement === body) begin(picked); } },
@@ -26,7 +26,7 @@ const show = id => { screen = id; document.querySelectorAll('#ui section').forEa
 
 // ---- roads ----
 function load(id) { if (def?.id === id && !view.world?.stale) return; def = COURSES.find(c => c.id === id); course = buildCourse(def); run = makeRun(course, { assist: +save.set.assist }); run.onEvent = event; view.setCourse(course); drawMapBase(); }
-function reset() { resetRun(run); run.assist = +save.set.assist; view.reset(); acc = 0; rec = []; stuck = 0; since = 0; tipStep = tipT = 0; $('#tip').classList.remove('on'); $('#say').classList.remove('on'); Object.assign(prev, { x: run.car.x, z: run.car.z, h: run.car.h }); hud(true); }
+function reset() { resetRun(run); run.assist = +save.set.assist; view.reset(); acc = 0; rec = []; since = 0; tipStep = tipT = 0; $('#tip').classList.remove('on'); $('#say').classList.remove('on'); Object.assign(prev, { x: run.car.x, z: run.car.z, h: run.car.h }); hud(true); }
 function begin(id) { sound.start(); load(id); save.at = id; store(); show(null); state = 'play'; body.className = 'play' + (touchy ? ' touchy' : ''); reset(); const b = save.best[id]; ghost = b?.ghost ? { d: b.ghost, at: { i: course.start }, o: {} } : null; $('#litof').textContent = course.lanterns.length; if (!def.intro) say(def.name, def.place); }
 function restart() { begin(def.id); }
 function pause() { if (state !== 'play' || run.done) return; state = 'pause'; show('pause'); body.classList.remove('play'); sound.hold(true); }
@@ -43,6 +43,7 @@ const chainEl = $('#chain'), multEl = $('#mult'), msg = $('#chainmsg'); let msgT
 function say(a, b = '') { const e = $('#say'); e.innerHTML = ''; e.append(a); if (b) { const s = document.createElement('small'); s.textContent = b; e.append(s); } e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }
 const floats = Array.from({ length: 8 }, () => $('#floats').appendChild(document.createElement('span'))); let fi = 0;
 function event(type, d) {
+  if (type === 'rescue') { Object.assign(prev, { x: run.car.x, z: run.car.z, h: run.car.h }); view.snap = true; if (state === 'play') say('Back on the road'); return; }
   if (state !== 'play' && state !== 'result') { if (type === 'light') burst(d.i); return; } sound.play(type, d);
   if (type === 'light') { burst(d.i); const l = course.lanterns[d.i], p = view.project(l.lx, l.ly, l.lz); if (p) { const f = floats[fi++ % 8]; f.textContent = '+' + fmt(d.pts); f.getAnimations?.().forEach(a => a.cancel()); f.animate([{ opacity: 1, transform: `translate(${clamp(p[0], 30, innerWidth - 90)}px,${clamp(p[1], 90, innerHeight - 60)}px)` }, { opacity: 0, transform: `translate(${clamp(p[0], 30, innerWidth - 90)}px,${clamp(p[1], 90, innerHeight - 60) - 46}px)` }], { duration: 850, easing: 'ease-out' }); } if (d.close > 1.75) note('Close!'); }
   if (type === 'link') { multEl.classList.remove('bump'); void multEl.offsetWidth; multEl.classList.add('bump'); note(d.links > 1 ? `${d.links} links` : 'Linked'); view.punch = .5; }
@@ -98,8 +99,6 @@ function tick(dt) {
   const playing = state === 'play', inp = playing ? (autopilot ? null : input.read(run.going || def.intro === undefined)) : null; let brake = false;
   if (state !== 'pause') { acc = Math.min(acc + dt, .12);
     while (acc >= DT) { acc -= DT; prev.x = run.car.x; prev.z = run.car.z; prev.h = run.car.h; const p = playing && !autopilot ? inp : drive(playing ? autopilot : demo, run, DT); brake = p.brake > .1; stepRun(run, p); if (playing && run.going && run.step % 12 === 0) rec.push(Math.round(run.car.x * 50), Math.round(run.car.z * 50), Math.round(run.car.h * 500)); }
-    // never leave anyone stuck against a wall or facing the wrong way
-    if (run.going && !run.done) { const trying = playing && !autopilot ? inp.throttle > .3 : true; stuck = trying && run.car.speed < 1.6 || run.wrongT > 1.4 ? stuck + dt : 0; if (stuck > 1.6) { stuck = 0; rescue(run); view.snap = true; if (playing) say('Back on the road'); } }
     if (state === 'menu' && run.done && (since += dt) > 5) { reset(); demo = makeDriver({ g: 8.5 }); } if (state === 'result') since += dt; }
   const k = acc / DT, pose = { x: prev.x + (run.car.x - prev.x) * k, z: prev.z + (run.car.z - prev.z) * k, h: prev.h + wrap(run.car.h - prev.h) * k }; let g = null;
   if (ghost && playing && save.set.ghost === '1') { const f = run.t * 20, i = Math.floor(f) * 3, d = ghost.d; if (i + 5 < d.length) { const u = f % 1, L = q => d[i + q] + (d[i + 3 + q] - d[i + q]) * u; g = { x: L(0) / 50, z: L(1) / 50, h: d[i + 2] / 500 + wrap((d[i + 5] - d[i + 2]) / 500) * u }; locate(course, g.x, g.z, ghost.at.i, ghost.at, 14); if (Math.hypot(course.x[ghost.at.i] - g.x, course.z[ghost.at.i] - g.z) > 14) locate(course, g.x, g.z, 0, ghost.at, course.n); g.y = ghost.at.y; } }

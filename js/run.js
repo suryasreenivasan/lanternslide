@@ -6,7 +6,7 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 export const RULES = {
   minAngle: 0.2, minSpeed: 6.5,          // what counts as sliding
   breath: 1.7,                           // seconds the flame lives without a slide
-  blow: 4.2,                             // metres a second into a wall that blows it out
+  blow: 5,                             // metres a second into a wall that blows it out
   need: [0, 0.42, 0.72],                 // flame needed for low, tall and sky lanterns
   maxMult: 8,
 };
@@ -22,7 +22,7 @@ export function resetRun(run) {
   placeCar(run.car, c.x[s], c.z[s], c.h[s]);
   run.lit.fill(0);                       // 0 dark, 1 lit but not kept, 2 kept
   Object.assign(run, { t: 0, step: 0, going: false, done: false, idx: s, far: s, next: 0, gate: 0, heat: 0, breath: 0, alive: false, sliding: false, side: 0, sideT: 0, slideT: 0,
-    mult: 1, links: 0, chainLit: 0, pot: 0, score: 0, bestChain: 0, bestMult: 1, bestAngle: 0, chainT: 0, bestChainT: 0, lost: 0, blown: 0, gap: 9, gapSide: 0, scrape: 0, hits: 0, wrongT: 0, recoverT: 0 });
+    mult: 1, links: 0, chainLit: 0, pot: 0, score: 0, bestChain: 0, bestMult: 1, bestAngle: 0, chainT: 0, bestChainT: 0, lost: 0, blown: 0, gap: 9, gapSide: 0, scrape: 0, hits: 0, wrongT: 0, stuck: 0 });
   locate(c, run.car.x, run.car.z, s, run.pos, 12);
 }
 const emit = (run, type, data) => { if (run.onEvent) run.onEvent(type, data || {}); };
@@ -51,7 +51,7 @@ export function stepRun(run, input) {
     const fx = i < 2 ? K.a : -K.b, fy = i % 2 ? -K.track / 2 : K.track / 2, d = p.d + fx * Math.sin(rel) + fy * Math.cos(rel);
     const rough = Math.abs(d) > p.half; env.grip[i] = rough ? .8 : 1; off += rough ? .25 : 0;
   }
-  const g = c.g[p.i] * 9.81 / 9.81; env.slope[0] = -g * Math.cos(rel); env.slope[1] = g * Math.sin(rel);
+  const g = c.g[p.i]; env.slope[0] = -g * Math.cos(rel); env.slope[1] = g * Math.sin(rel);
   env.assist = run.assist; env.dragOff = off;
   const inp = run.done ? { steer: input.steer, throttle: 0, brake: .5, hand: 0 } : input;
   stepCar(car, inp, env, DT);
@@ -70,7 +70,6 @@ export function stepRun(run, input) {
   }
   // which end is close: the tail matters most, but either side counts
   run.gap = Math.max(0, Math.min(gapL, gapR)); run.gapSide = gapL < gapR ? 1 : -1;
-  if (c.closed) deep = deep; 
   if (deep > 0) {
     const sd = run._side, nx = -sd * Math.cos(p.h), nz = sd * Math.sin(p.h);   // pushes back to the road
     car.x += nx * deep; car.z += nz * deep;
@@ -90,6 +89,9 @@ export function stepRun(run, input) {
 
   if (run.done || !run.going) { run.sliding = false; return; }
   rules(run);
+  // never leave anyone stuck against a wall or facing the wrong way
+  run.stuck = input.throttle > .3 && car.speed < 1.6 || run.wrongT > 1.4 ? run.stuck + DT : 0;
+  if (run.stuck > 1.6) { run.stuck = 0; rescue(run); emit(run, 'rescue'); }
 }
 
 function rules(run) {
@@ -141,5 +143,5 @@ export const medalFor = (def, score) => { let m = 0; def.medals.forEach((v, i) =
 /** Put a stuck or turned-around car back on the road where it was. Costs the flame and the time it takes. */
 export function rescue(run) {
   if (run.done) return; if (run.alive) blowOut(run, 'rescue');
-  const c = run.course, i = clamp(Math.floor(run.pos.i) - 2, c.start, c.n - 40); placeCar(run.car, c.x[i], c.z[i], c.h[i], 4); locate(c, run.car.x, run.car.z, i, run.pos);
+  const c = run.course, i = clamp(Math.floor(run.pos.i) - 2, c.start, c.n - 40); placeCar(run.car, c.x[i], c.z[i], c.h[i], 4); run.wrongT = 0; locate(c, run.car.x, run.car.z, i, run.pos);
 }

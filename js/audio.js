@@ -5,7 +5,7 @@ export class Sound {
   start() {
     if (this.ac) { if (this.ac.state === 'suspended' && !this.held) this.ac.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; const a = this.ac = new AC(), G = (v, to) => { const g = a.createGain(); g.gain.value = v; g.connect(to); return g; };
-    const lim = a.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 6; lim.connect(a.destination); this.sfx = G(this.vol.sfx, lim); this.mus = G(this.vol.music * .7, lim);
+    const lim = a.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 6; lim.connect(a.destination); this.sfx = G(this.vol.sfx, lim); this.mus = G(this.vol.music * 2.6, lim);
     const len = a.sampleRate * 2, nb = this.nb = a.createBuffer(1, len, a.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     const loop = to => { const s = a.createBufferSource(); s.buffer = nb; s.loop = true; s.connect(to); s.start(0, Math.random() * 2); return s; }, F = (type, f, q, to) => { const b = a.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
     // engine: four-cylinder firing note and its halves, roughened, then filtered by load
@@ -17,12 +17,12 @@ export class Sound {
     this.next = a.currentTime + .1; this.beat = 0; this.lvl = 0;
     const del = a.createDelay(1), fb = G(.34, del); del.delayTime.value = .34; const dl = F('lowpass', 2200, .5, fb); del.connect(dl); this.echo = G(.35, del); del.connect(G(.5, this.mus));
   }
-  setVol(k, v) { this.vol[k] = v; if (this.ac) (k === 'sfx' ? this.sfx : this.mus).gain.setTargetAtTime(k === 'sfx' ? v : v * .7, this.ac.currentTime, .05); }
+  setVol(k, v) { this.vol[k] = v; if (this.ac) (k === 'sfx' ? this.sfx : this.mus).gain.setTargetAtTime(k === 'sfx' ? v : v * 2.6, this.ac.currentTime, .05); }
   hold(on) { this.held = on; if (this.ac) on ? this.ac.suspend() : this.ac.resume(); }
   drive(run, quiet) {
     const a = this.ac; if (!a) return; const t = a.currentTime, c = run.car, S = (p, v, k = .04) => p.setTargetAtTime(v, t, k), base = c.rpm / 60 * 2 * .5, th = c.throttle * (c.shift > 0 ? .25 : 1);
-    for (const { o, m } of this.eo) S(o.frequency, base * m * 2, .025); S(this.elp.frequency, 260 + c.rpm * .16 + th * 1500); S(this.eg.gain, quiet ? 0 : .09 + .13 * th + c.rpm / 7600 * .05);
-    const slip = quiet ? 0 : clamp((Math.max(c.slipR, c.slipF * .8) - 2) / 9, 0, 1); S(this.sg.gain, Math.pow(slip, .8) * .30); S(this.st.gain, .06 + .10 * slip); const f = 640 + 260 * slip + clamp(c.speed, 0, 30) * 9; S(this.sb.frequency, f * 1.3); for (const { o, m } of this.so) S(o.frequency, f * m, .08);
+    for (const { o, m } of this.eo) S(o.frequency, base * m * 2, .025); S(this.elp.frequency, 260 + c.rpm * .16 + th * 1500); S(this.eg.gain, quiet ? 0 : .05 + .075 * th + c.rpm / 7600 * .03);
+    const slip = quiet ? 0 : clamp((Math.max(c.slipR, c.slipF * .8) - 2) / 9, 0, 1); S(this.sg.gain, Math.pow(slip, .8) * .95); S(this.st.gain, .06 + .10 * slip); const f = 640 + 260 * slip + clamp(c.speed, 0, 30) * 9; S(this.sb.frequency, f * 1.3); for (const { o, m } of this.so) S(o.frequency, f * m, .08);
     S(this.wg.gain, quiet ? 0 : clamp(c.speed / 40, 0, 1) ** 2 * .3); S(this.wf.frequency, 300 + c.speed * 22); S(this.fg.gain, run.alive && !quiet ? .10 + run.heat * .35 : 0, .15); S(this.gg.gain, run.scrape > 0 && !quiet ? .22 : 0, .02);
   }
   tone(f, t, len, v, type = 'triangle', to = this.mus, bend = 0) { const a = this.ac, o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (bend) o.frequency.exponentialRampToValueAtTime(Math.max(20, f * bend), t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .006); g.gain.exponentialRampToValueAtTime(.0005, t + len); o.connect(g); g.connect(to); o.start(t); o.stop(t + len + .02); return g; }

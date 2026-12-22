@@ -35,7 +35,7 @@ export function stepCar(c, inp, env, dt = DT) {
   const sp = Math.hypot(c.u, c.v);
   // Castor: let go of the wheel in a slide and the front tyres swing to point where the car is going. This is countersteer.
   const travel = c.u > 1.5 ? Math.atan2(c.v + K.a * c.r, c.u) : 0;
-  const hold = (0.72 + 0.26 * A) * clamp((sp - 2) / 5, 0, 1);
+  const hold = (0.86 + 0.12 * A) * clamp((sp - 2) / 5, 0, 1);
   const reach = 0.42 - 0.2 * clamp((sp - 6) / 26, 0, 1);
   // Already sliding the way you steer? Then the wheel needs less and less, so a held key settles at an angle instead of winding up.
   const into = -c.beta * Math.sign(c.steer), ease = 1 - TUNE.ease * clamp((into - TUNE.e0) / TUNE.e1, 0, 1);
@@ -86,7 +86,7 @@ export function stepCar(c, inp, env, dt = DT) {
   // Help: past a big angle a push back towards the direction of travel, and a little damping, so a slide is easier to catch than to lose.
   const beta = sp > 2 ? Math.atan2(c.v, c.u) : 0, over = Math.abs(beta) - (0.86 + 0.06 * (1 - A));
   if (sp > 4) {
-    if (over > 0) M += Math.sign(beta) * Math.min(over, 0.5) * 26000 * A;
+    if (over > 0) M += Math.sign(beta) * Math.min(over, 0.5) * 26000 * (0.08 + 0.92 * A);
     M -= c.r * (420 + 900 * A);
   }
   // Weight thrown the other way (the flick from one slide to the next) is given a clean arm to work with.

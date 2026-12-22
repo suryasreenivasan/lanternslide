@@ -1,8 +1,13 @@
 // A scripted driver. It only uses the four controls a player has. skill 0..1: how early it sets the car up and how tidy it is.
 import { wrap } from './physics.js';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
-export function makeDriver(o = {}) { return { skill: o.skill ?? 1, g: o.g ?? 8.5, keys: !!o.keys, line: o.line ?? .3, lean: o.lean ?? .5, fix: o.fix ?? 4, grip: !!o.grip, hand: 0, cool: 0, steer: 0, inp: { steer: 0, throttle: 1, brake: 0, hand: 0 } }; }
+export function makeDriver(o = {}) { return { skill: o.skill ?? 1, g: o.g ?? 8.5, keys: !!o.keys, line: o.line ?? .3, lean: o.lean ?? .5, fix: o.fix ?? 4, grip: !!o.grip, delay: o.delay || 0, hand: 0, cool: 0, steer: 0, inp: { steer: 0, throttle: 1, brake: 0, hand: 0 } }; }
+/** delay: seconds between seeing and doing, for a stand-in that reacts like a person. */
 export function drive(D, run, dt) {
+  if (!D.delay) return think(D, run, dt);
+  const q = D.queue ??= []; q.push({ ...think(D, run, dt) }); return q.length > D.delay / dt ? q.shift() : q[0];
+}
+function think(D, run, dt) {
   const c = run.course, car = run.car, p = run.pos, I = D.inp, at = s => clamp(Math.round(s), 0, c.n - 1);
   const v = Math.max(car.speed, 4), look = clamp(v * .62 + 3.5, 6, 22), i = at(p.s + look);
   // racing line: inside of the bend ahead
