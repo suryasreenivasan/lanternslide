@@ -1,0 +1,25 @@
+"""python dev/play.py : plays the real page with real key events: the lesson, restart, pause, settings, results, saving, ghost, phone touch."""
+import json, sys, time
+from edge import Page
+bad = 0
+def ok(name, good, note=""):
+    global bad; bad += not good; print("ok  " if good else "FAIL", name, "|", note, flush=True)
+DRIVE = """window.keys={};window.press=(c,d)=>{if(!!keys[c]===!!d)return;keys[c]=d;dispatchEvent(new KeyboardEvent(d?'keydown':'keyup',{code:c,bubbles:true}))};
+window.playKeys=async(max=80)=>{const {makeDriver,drive}=await import('/js/driver.js');const D=makeDriver({keys:true});const tips=[];let t=0;while(LS.state==='play'&&t<max){const i=drive(D,LS.run,1/30);press('ArrowLeft',i.steer>0);press('ArrowRight',i.steer<0);press('ArrowUp',i.throttle>0);press('ArrowDown',i.brake>0);press('Space',i.hand>0);LS.tick(1/30);t+=1/30;const e=document.querySelector('#tip');if(e.classList.contains('on')&&tips.at(-1)!==e.textContent)tips.push(e.textContent)}for(const k in keys)press(k,0);LS.go(3,10);return tips}"""
+with Page("index.html") as p:
+    p.wait("window.LS&&LS.ready", 40); p.js("LS.manual=true;LS.view.auto=false;LS.view.setLevel(0);1"); p.js(DRIVE)
+    ok("opens on the menu with five roads", p.js("LS.state==='menu'&&document.querySelectorAll('#courses button').length===5"))
+    p.js("document.querySelector('#go').click()"); ok("Drive starts First Light", p.js("LS.state+LS.run.course.def.id") == "playyard")
+    tips = p.js("playKeys()"); ok("the lesson gives every tip in order", len(tips) == 8, f"{len(tips)} tips: " + " / ".join(t[:26] for t in tips))
+    r = p.js("({s:LS.state,sc:LS.run.score,m:LS.run.medal,l:LS.run.litCount,b:LS.save.best.yard,t:document.querySelector('#rscore').textContent,k:document.querySelector('#result').classList.contains('on')})"); ok("finishing shows the result and saves it", r["s"] == "result" and r["k"] and r["b"]["score"] == r["sc"], f"{r['t']} points, medal {r['m']}, ghost {len(json.dumps(r['b']['ghost'])) // 1024} kB")
+    ms = p.js("(()=>{const t=performance.now();press('KeyR',1);press('KeyR',0);LS.tick(1/60);return performance.now()-t})()"); ok("R restarts in under half a second", ms < 500 and p.js("LS.state==='play'&&LS.run.t===0&&LS.run.score===0"), f"{ms:.0f} ms")
+    p.js("press('ArrowUp',1);LS.go(4,30)"); ok("the ghost drives along", p.js("LS.view.ghost.root.visible")); before = p.js("LS.run.t")
+    p.js("press('Escape',1);press('Escape',0);LS.go(1,30)"); ok("Escape pauses and time stops", p.js("LS.state") == "pause" and p.js("LS.run.t") == before)
+    p.js("press('Escape',1);press('Escape',0);press('ArrowUp',0);LS.go(.5,30)"); ok("and carries on", p.js("LS.state==='play'") and p.js("LS.run.t") > before)
+    p.js("""LS.restart();press('ArrowUp',1);press('ArrowRight',1);LS.go(3,30);window.sp0=LS.run.car.speed;press('ArrowRight',0);LS.go(9,30);press('ArrowUp',0)"""); ok("driving into the wall never leaves you stuck", p.js("LS.run.car.speed>3||LS.run.pos.s>60"), p.js("LS.run.pos.s|0"))
+    p.js("LS.pause();document.querySelector('#pause [data-go]').click();const m=document.querySelector('#music');m.value=.2;m.dispatchEvent(new Event('input'));document.querySelector('#back').click();1"); ok("settings open from pause, save, and go back", p.js("document.querySelector('#pause').classList.contains('on')&&LS.save.set.music===.2"))
+    for c in p.js("LS.COURSES.map(c=>c.id)")[1:]:
+        p.js(f"LS.begin('{c}');1"); n = p.js("playKeys(110).then(()=>[LS.state,LS.run.score,LS.run.medal,LS.run.time&&LS.run.time.toFixed(1)].join(' '))"); ok(f"{c}: played to the end on the keyboard", n.startswith("result"), n)
+    p.cmd("Page.reload"); time.sleep(1); p.wait("window.LS&&LS.ready", 40); ok("progress is still there after a reload", p.js("Object.keys(LS.save.best).length") == 5)
+    ok("no console messages", not p.logs, "; ".join(p.logs)[:600])
+print("ALL PASS" if not bad else f"{bad} FAILED"); sys.exit(bool(bad))

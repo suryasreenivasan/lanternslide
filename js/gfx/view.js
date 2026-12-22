@@ -10,6 +10,7 @@ export const LEVELS = [
   { name: 'Low', scale: .6, bloom: 0, aa: 0, smoke: 130, blur: 0 }, { name: 'Medium', scale: .78, bloom: 1, aa: 0, smoke: 230, blur: 0 },
   { name: 'High', scale: 1, bloom: 1, aa: 0, smoke: 340, blur: 1 }, { name: 'Full', scale: 1, bloom: 1, aa: 4, smoke: 420, blur: 1 }];
 
+const mode_ = o => o.mode === 'finale' ? 1 + .45 * smooth(.4, 4, o.since || 0) : 1;
 const VS = 'varying vec2 u; void main(){ u=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }';
 export class View {
   constructor(canvas) {
@@ -27,7 +28,7 @@ export class View {
     this.mOut = pass(`uniform sampler2D t,b1,b2; uniform float bloom,speed,time,flash,fade,warm,asp; float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
       void main(){ vec2 d=u-vec2(.5,.52); float r=length(d*vec2(asp>1.?1.:asp*1.2,1.)); vec3 c=texture2D(t,u).rgb; if(speed>.01){ float k=smoothstep(.22,.75,r)*speed*.028; for(int i=1;i<5;i++) c+=texture2D(t,u-d*k*float(i)).rgb; c*=.2; }
       if(bloom>.5) c+=texture2D(b1,u).rgb*.55+texture2D(b2,u).rgb*.75;
-      float l=dot(c,vec3(.3,.55,.15)); c=mix(vec3(l),c,1.08); c=mix(c,c*c*(3.-2.*c),.35); c*=1.-.42*smoothstep(.35,.95,r); c+=vec3(1.,.45,.12)*warm*.10*smoothstep(.35,.95,r);
+      c=min(c,vec3(1.)); float l=dot(c,vec3(.3,.55,.15)); c=mix(vec3(l),c,1.08); c=mix(c,c*c*(3.-2.*c),.35); c*=1.-.42*smoothstep(.35,.95,r); c+=vec3(1.,.45,.12)*warm*.10*smoothstep(.35,.95,r);
       float g=h(floor(u*vec2(900.*asp,900.)))-.5; c+=g*.022; c=mix(c,vec3(1.,.86,.62),flash); c*=fade; gl_FragColor=vec4(c,1.); }`, { t: { value: null }, b1: { value: null }, b2: { value: null }, bloom: { value: 1 }, speed: { value: 0 }, time: U.uTime, flash: { value: 0 }, fade: { value: 1 }, warm: { value: 0 }, asp: { value: 1 } });
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.w = 0; if (this.world) this.world.stale = true; });
   }
@@ -81,7 +82,7 @@ export class View {
     const rd = this.rd; rd.info.reset(); rd.setRenderTarget(this.rt); rd.setClearColor(0, 1); rd.clear(); rd.render(this.scene, this.cam); this.marks.sent(); this.calls = rd.info.render.calls; this.tris = rd.info.render.triangles;
     const run1 = (m, tgt) => { this.q.material = m; rd.setRenderTarget(tgt); rd.render(this.qs, this.qc); };
     if (L.bloom) { const D = this.mDown.uniforms, Bm = this.mBlur.uniforms; D.t.value = this.rt.texture; D.px.value.set(1 / this.rw, 1 / this.rh); run1(this.mDown, this.a1); const bl = (s, d, x, y) => { Bm.t.value = s.texture; Bm.px.value.set(x / d.width, y / d.height); run1(this.mBlur, d); }; bl(this.a1, this.b1, 1, 0); bl(this.b1, this.a1, 0, 1); bl(this.a1, this.b2, 1, 0); bl(this.b2, this.a2, 0, 1); bl(this.a2, this.b2, 2, 0); bl(this.b2, this.a2, 0, 2); }
-    const O = this.mOut.uniforms; O.t.value = this.rt.texture; O.b1.value = this.a1.texture; O.b2.value = this.a2.texture; O.bloom.value = L.bloom; O.asp.value = this.cam.aspect; O.speed.value = L.blur && !calm && this.mode === 'chase' ? clamp((c.speed - 11) / 20, 0, 1) : 0; O.warm.value += ((run.alive ? heat : 0) - O.warm.value) * Math.min(1, dt * 4); this.punch *= Math.exp(-dt * 5); O.flash.value = calm ? 0 : this.punch * .25; O.fade.value = o.fade ?? 1; run1(this.mOut, null);
+    const O = this.mOut.uniforms; O.t.value = this.rt.texture; O.b1.value = this.a1.texture; O.b2.value = this.a2.texture; O.bloom.value = L.bloom; O.asp.value = this.cam.aspect; O.speed.value = L.blur && !calm && this.mode === 'chase' ? clamp((c.speed - 11) / 20, 0, 1) : 0; O.warm.value += ((run.alive ? heat : 0) - O.warm.value) * Math.min(1, dt * 4); this.punch *= Math.exp(-dt * 5); O.flash.value = calm ? 0 : this.punch * .25; O.fade.value = mode_(o); run1(this.mOut, null);
   }
   camera(run, X, Y, Z, H, dt, o) {
     const c = run.car, cam = this.cam, mode = this.mode = o.mode || 'chase', tall = clamp(1.25 - cam.aspect, 0, .75), calm = this.calm;
@@ -96,8 +97,8 @@ export class View {
       const fov = 58 + (calm ? 5 : 20 * v * v + this.punch * 3) + tall * 14; this.fov = this.snap ? fov : lerp(this.fov, fov, Math.min(1, dt * 5));
     } else if (mode === 'orbit') { const a = this.time * (calm ? .02 : .1) + 2.2, r = 6.2 + tall * 5, tx = X + Math.sin(a) * r, tz = Z + Math.cos(a) * r; cam.position.set(tx, Math.max(Y + 1.7, this.world.height(tx, tz) + 1), tz); cam.lookAt(X + (cam.aspect > 1.2 ? Math.cos(a) * -1.6 : 0), Y + .9 - tall * 1.5, Z + (cam.aspect > 1.2 ? Math.sin(a) * 1.6 : 0)); this.fov = 48; }
     else { // rise from the car to a view of the whole road
-      const B = run.course.box, k = smooth(.4, 5, o.since || 0), cx = (B.x0 + B.x1) / 2, cz = (B.z0 + B.z1) / 2, R = Math.max(B.x1 - B.x0, B.z1 - B.z0, 160) * (cam.aspect > 1 ? .62 : .95), a = 2.4 + (o.since || 0) * .03, my = run.course.y[run.course.n >> 1]; const f = this.from ??= { p: cam.position.clone(), l: this.look.clone() };
-      cam.position.lerpVectors(f.p, new V3(cx + Math.sin(a) * R, my + R * .85, cz + Math.cos(a) * R), k); const l = new V3().lerpVectors(f.l, new V3(cx, my - R * .12, cz), k); cam.lookAt(l); this.fov = 60; U.uFogD.value = lerp(this.world.theme.fogD, .0009, k); }
+      const B = run.course.box, k = smooth(.4, 5, o.since || 0), cx = (B.x0 + B.x1) / 2, cz = (B.z0 + B.z1) / 2, C_ = run.course, ex = C_.x[C_.n - 1] - C_.x[0], ez = C_.z[C_.n - 1] - C_.z[0], R = Math.max(Math.hypot(ex, ez), 160) * (cam.aspect > 1 ? .5 : .85), a = Math.atan2(ex, ez) + (cam.aspect > 1 ? Math.PI / 2 : .35) + .25 + (calm ? 0 : (o.since || 0) * .02), my = run.course.y[run.course.n >> 1]; const f = this.from ??= { p: cam.position.clone(), l: this.look.clone() };
+      cam.position.lerpVectors(f.p, new V3(cx + Math.sin(a) * R, my + R * .8, cz + Math.cos(a) * R), k); const l = new V3().lerpVectors(f.l, new V3(cx + Math.sin(a) * R * .12, my, cz + Math.cos(a) * R * .12), k); cam.lookAt(l); this.fov = 60; U.uFogD.value = lerp(this.world.theme.fogD, .0009, k); }
     if (mode !== 'finale' && this.from) { this.from = null; U.uFogD.value = this.world.theme.fogD; }
     if (Math.abs(cam.fov - this.fov) > .02) { cam.fov = this.fov; cam.updateProjectionMatrix(); } this.snap = false;
   }
