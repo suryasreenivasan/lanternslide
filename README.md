@@ -1,0 +1,70 @@
+# Lanternslide
+
+A 3D drifting game for the browser, set at night.
+
+**You carry a flame that only burns while you slide.** Slide past dark lanterns to light them. Hit a wall hard or spin, and the flame blows out, along with every lantern and point you have not kept yet.
+
+![Sliding past lit lanterns on Mirror Steps](docs/slide.jpg)
+
+## How to play
+
+| | Keyboard | Gamepad | Phone |
+|---|---|---|---|
+| Go | ↑ or W | Right trigger | Drives itself |
+| Steer | ← → or A D | Left stick | Drag on the left |
+| Handbrake | Space | A | Button |
+| Brake, reverse | ↓ or S | Left trigger | Button |
+| Restart | R | Y | ↺ |
+| Pause | Esc | Start | II |
+
+1. Get some speed, turn in, and tap the handbrake. The tail swings out and the flame lights.
+2. Keep steering into the bend with the power on. More power gives more angle.
+3. Swing the other way for the next bend without straightening up. Each swing raises the multiplier, up to ×8.
+4. Going faster, sliding wider and running close to the walls all make the flame grow faster and pay more.
+5. A bigger flame reaches further. Tall lanterns and the ones hung over the road need a big one.
+6. Points are only safe once kept. Pass between the braziers, reach the finish, or stop sliding and let the flame settle. Letting it settle also ends your chain.
+
+There are five roads: a practice road that teaches you as you drive, then four that get tighter. Each has three medals, and a ghost of your best run drives with you.
+
+At the end the camera rises and shows the road you lit.
+
+![The lit road from above](docs/finale.jpg)
+
+## How the drifting works
+
+The car is my own simulation in [js/physics.js](js/physics.js). It runs 240 steps a second, so the same inputs always give the same run.
+
+- **Tyres.** Grip rises with slip, peaks, then falls away. Once a tyre lets go it holds less, and that is what a slide is.
+- **Weight.** Braking loads the front tyres and turning loads the outside ones, a moment late, because the body sits on springs.
+- **Countersteer.** In a slide the front wheels swing to point where the car is going, as on a real car. Your steering is added on top.
+- **Help.** A push catches the car before it spins, and the handbrake gets a little extra kick. Settings can turn the spin catcher off.
+
+Points only come from new road, so driving in circles earns nothing.
+
+## Run it
+
+It needs a small local server, because browsers do not load modules from plain files. You need Python and nothing else.
+
+    python serve.py
+
+Then open http://127.0.0.1:8860. Every path is relative, so it also works on GitHub Pages as it is.
+
+## Tests
+
+    python dev/test.py
+
+This drives the car with scripted drivers in headless Edge or Chrome. It checks that a slide holds steady, links left to right and recovers, that identical inputs give identical runs, and that every road can be finished. Then it plays the real page with key presses, touch and a pretend gamepad. `python dev/test.py quick` runs only the car and road checks. `python dev/bench.py` measures frame times.
+
+On a laptop with Intel UHD Graphics at 1366×768, frames took 16.6 to 17.9 ms, which is about 60 a second. If a computer is slower, the game lowers its picture quality by itself.
+
+## What is weak
+
+- It was tuned with scripted drivers, not a crowd of players. The medal scores may be too easy or too hard.
+- Touch and gamepad were tested with simulated input, not on a real phone or controller.
+- With the driving help off the car is hard to hold. The scripted driver finishes but blows the flame out often.
+- There is one car, and no traffic or rivals.
+- The music is a simple pattern that grows with the flame, not a written song.
+
+## Made with
+
+Everything you see and hear is made in code: no image, model or sound files. Drawing uses [three.js](https://threejs.org) r183 (MIT licence), kept in `vendor/`. The game's own code is under the [MIT licence](LICENSE).

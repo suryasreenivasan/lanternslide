@@ -37,7 +37,7 @@ export class Smoke {
     this.max = max; this.limit = max; this.i = 0; this.p = Array.from({ length: max }, () => ({ life: 0 })); const { g, A } = sprites(max, { iP: 4, iC: 4 }); this.g = g; this.A = A;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U, tex: { value: puffTexture() } },
       vertexShader: `attribute vec4 iP,iC; varying vec2 q; varying vec3 c; varying float a; ${LIGHT} void main(){ q=position.xy; float s=sin(iC.y),o=cos(iC.y); vec3 P=iP.xyz; vec4 v=viewMatrix*vec4(P,1.); a=iC.x*smoothstep(1.2,4.5,-v.z); v.xy+=mat2(o,s,-s,o)*q*iP.w; gl_Position=projectionMatrix*v;
-        vec3 e=uFlame.xyz-P; c=uSky*.86+uMoonCol*.2+lampAt(P)*.9+uEmber*uFlame.w*2.6/(dot(e,e)+4.)+vec3(.5,.05,.03)*iC.z; q=q*.5+.5; }`,
+        vec3 e=uFlame.xyz-P; c=uSky*.86+uMoonCol*.2+lampAt(P)*.6+uEmber*uFlame.w*2.6/(dot(e,e)+4.)+vec3(.5,.05,.03)*iC.z; q=q*.5+.5; }`,
       fragmentShader: `varying vec2 q; varying vec3 c; varying float a; uniform sampler2D tex; void main(){ vec4 t=texture2D(tex,q); float k=t.a*a; if(k<.004) discard; gl_FragColor=vec4(c*(.86+.3*t.a)*k,k); }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 10;
   }
   clear() { for (const p of this.p) p.life = 0; }
