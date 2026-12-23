@@ -37,8 +37,8 @@ export class View {
   setLevel(l) { this.level = clamp(l, 0, 3); this.w = 0; this.smoke.limit = LEVELS[this.level].smoke; this.ft.length = 0; this.hold = 2.5; }
   size() {
     const L = LEVELS[this.level], el = this.rd.domElement, dpr = Math.min(window.devicePixelRatio || 1, 1.5), W = Math.max(2, el.clientWidth), H = Math.max(2, el.clientHeight); if (W === this.w && H === this.h && dpr === this.dpr) return; this.w = W; this.h = H; this.dpr = dpr;
-    // never draw more than about a 1366x768 screen's worth of pixels at High
-    const cap = Math.min(1, Math.sqrt(1366 * 768 * 1.15 / (W * H * dpr * dpr))), s = L.scale * dpr * cap; this.rd.setPixelRatio(dpr * cap); this.rd.setSize(W, H, false);
+    // never draw more than about a 1366x768 screen's worth of pixels at High (the trailer sets full)
+    const cap = this.full ? 1 : Math.min(1, Math.sqrt(1366 * 768 * 1.15 / (W * H * dpr * dpr))), s = L.scale * dpr * cap; this.rd.setPixelRatio(dpr * cap); this.rd.setSize(W, H, false);
     const rw = Math.max(2, Math.round(W * s)), rh = Math.max(2, Math.round(H * s)); for (const k of ['rt', 'a1', 'b1', 'a2', 'b2']) this[k]?.dispose();
     const mk = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, ...o }); this.rt = mk(rw, rh, { depthBuffer: true, samples: L.aa }); const q = (a, d) => Math.max(2, Math.round(a / d)); this.a1 = mk(q(rw, 4), q(rh, 4)); this.b1 = mk(q(rw, 4), q(rh, 4)); this.a2 = mk(q(rw, 12), q(rh, 12)); this.b2 = mk(q(rw, 12), q(rh, 12)); this.rw = rw; this.rh = rh;
     this.cam.aspect = W / H; this.cam.updateProjectionMatrix();
