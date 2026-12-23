@@ -1,7 +1,7 @@
 // Draws a run: camera, car, effects, glow and the printed-paper finish. Picks a quality level that keeps the frame rate up.
 import { THREE, U, V3, clamp, lerp, smooth, quadGeo } from './kit.js';
 import { makeCarModel } from './car.js';
-import { buildWorld } from './world.js';
+import { buildWorld, worldSteps } from './world.js';
 import { Marks, Smoke, Sparks, Flames } from './fx.js';
 import { CAR, wrap } from '../physics.js';
 import { reach } from '../run.js';
@@ -32,7 +32,20 @@ export class View {
       float g=h(floor(u*vec2(900.*asp,900.)))-.5; c+=g*.022; c=mix(c,vec3(1.,.86,.62),flash); c*=fade; gl_FragColor=vec4(c,1.); }`, { t: { value: null }, b1: { value: null }, b2: { value: null }, bloom: { value: 1 }, speed: { value: 0 }, time: U.uTime, flash: { value: 0 }, fade: { value: 1 }, warm: { value: 0 }, asp: { value: 1 } });
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.w = 0; if (this.world) this.world.stale = true; });
   }
-  setCourse(course) { if (this.world) { this.scene.remove(this.world.root); this.world.dispose(); } this.course = course; this.world = buildWorld(course, this.level); this.scene.add(this.world.root); this.reset(); this.fresh = true; }
+  /** setCourse without freezing the page: builds in short slices, then lets the browser prepare the shaders in the background. */
+  async prepare(course, slice, tell) {
+    const g = worldSteps(course, this.level); let q, n = 0; while (!(q = g.next()).done) { tell(Math.min(.6, ++n / 420)); await slice(); }
+    this.setCourse(course, q.value); this.size(); tell(.62); await slice();
+    const rd = this.rd, old = rd.getRenderTarget(), W = this.world, parts = [[W.scene2, W.cam2, W.target]], warm = [], hid = []; W.root.traverse(m => m.material && parts.push([m, this.cam, this.rt, this.scene])); for (const o of this.scene.children) if (o !== W.root) parts.push([o, this.cam, this.rt, this.scene]);
+    for (const m of [this.mDown, this.mBlur, this.mOut]) parts.push([this.q, this.qc, m === this.mOut ? null : this.a1, this.qs, m]);
+    for (const [o, c, t, sc, m] of parts) { if (m) o.material = m; rd.setRenderTarget(t); warm.push(rd.compileAsync(o, c, sc)); await slice(); }
+    await Promise.all(warm);
+    // draw each thing once by itself, so the first real picture has nothing left to set up
+    this.scene.traverse(o => { if (o.material && o.visible) { hid.push(o); o.visible = false; } }); let k = 0;
+    for (const o of hid) { const f = o.frustumCulled; o.visible = true; o.frustumCulled = false; rd.setRenderTarget(this.rt); rd.render(this.scene, this.cam); o.visible = false; o.frustumCulled = f; tell(.7 + .25 * ++k / hid.length); await slice(); }
+    hid.forEach(o => { o.visible = true; }); rd.setRenderTarget(old); await slice(true);
+  }
+  setCourse(course, world) { if (this.world) { this.scene.remove(this.world.root); this.world.dispose(); } this.course = course; this.world = world || buildWorld(course, this.level); this.scene.add(this.world.root); this.reset(); this.fresh = true; }
   reset() { this.marks.clear(); this.smoke.clear(); this.sparks.clear(); this.snap = true; this.shake = this.kick = 0; }
   setLevel(l) { this.level = clamp(l, 0, 3); this.w = 0; this.smoke.limit = LEVELS[this.level].smoke; this.ft.length = 0; this.hold = 2.5; }
   size() {

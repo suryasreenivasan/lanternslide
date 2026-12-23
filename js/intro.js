@@ -8,8 +8,10 @@ export class Intro {
     this.c = course; this.view = view; this.title = title; this.box = title.parentElement; this.run = makeRun(course); this.t = 0; this.held = 0; this.shown = 0;
     this.eye = new THREE.Vector3(); this.aim = new THREE.Vector3(); this.pick(2); view.reset();
     title.replaceChildren(...[...NAME].map((ch, i) => { const e = document.createElement('i'); e.textContent = ch; if (i > 6) e.className = 'e'; return e; })); this.box.classList.remove('lit');
-    if (calm) { while (this.t < HIT) this.frame(1 / 30, true); this.held = 9; }   // calm: straight to the finished picture
+    this.calm = calm;
   }
+  /** Before it is first shown: draw one frame, or with calm motion the whole slide, so it opens on the finished picture. */
+  *warm() { if (!this.calm) { this.frame(0, true); return; } while (this.t < HIT) { this.frame(1 / 30, true); yield; } this.held = 9; this.frame(0, true); }
   /** Which hairpin: the sharp bends of the road, in order. */
   pick(q) {
     const c = this.c, bends = []; for (let i = 1; i < c.n; i++) { const on = Math.abs(c.k[i]) > .045; if (on && !(Math.abs(c.k[i - 1]) > .045)) bends.push([i, i]); if (on) bends.at(-1)[1] = i; }

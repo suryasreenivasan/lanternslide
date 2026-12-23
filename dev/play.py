@@ -1,4 +1,4 @@
-"""python dev/play.py : plays the real page with real key events: the lesson, restart, pause, settings, results, saving, ghost, with "phone": touch and gamepad. With road names (harbour terrace ...): plays those roads to the end."""
+"""python dev/play.py : plays the real page with real key events: the lesson, restart, pause, settings, results, saving, ghost, with "phone": touch and gamepad. With "loading": the loading screen and what it says when something fails. With road names (harbour terrace ...): plays those roads to the end."""
 import json, sys, time
 from edge import Page
 bad = 0; sys.stdout.reconfigure(encoding="utf-8")
@@ -47,5 +47,20 @@ def phone():
         ok("gamepad: trigger, stick and A button drive and slide", p.js("LS.run.alive&&LS.run.car.beta<-.2"), p.js("LS.run.car.beta.toFixed(2)")); p.js("fake.buttons[3]={value:1,pressed:true};LS.tick(1/30)"); ok("gamepad: Y restarts", p.js("LS.run.t<.1"))
         p.js("fake.buttons.forEach(b=>{b.value=0;b.pressed=false});LS.tick(1/30);LS.menu();LS.pick('yard');LS.tick(1/30);fake.buttons[13].pressed=true;LS.tick(1/30);fake.buttons[13].pressed=false;LS.tick(1/30);fake.buttons[0].pressed=true;LS.tick(1/30)"); ok("gamepad: picks a road and starts it from the menu", p.js("LS.state+LS.run.course.def.id") == "playharbour")
         ok("phone: no console messages", not p.logs, "; ".join(p.logs)[:600])
-a = sys.argv[1:]; phone() if "phone" in a else roads(a) if a else desk()
+def loading():
+    with Page("LICENSE") as p:
+        go = lambda: p.cmd("Page.navigate", url=p.url.replace("LICENSE", "index.html")); p.cmd("Network.enable"); see = "(e=>!!e&&!e.hidden&&getComputedStyle(e).visibility!=='hidden')(document.querySelector('%s'))"
+        # hold back one of the game's files: the page has to say so instead of sitting there
+        p.cmd("Network.setBlockedURLs", urls=["*js/gfx/world.js*"]); go(); p.wait("!!document.querySelector('#fail')&&!document.querySelector('#fail').hidden", 30)
+        ok("a missing file ends in a message with a way out", p.js("document.querySelector('#fail p').textContent.includes('could not finish loading')&&!document.querySelector('#load')&&!!document.querySelector('#fail button')&&!!document.querySelector('#fail a')")); p.logs.clear()
+        p.cmd("Network.setBlockedURLs", urls=[]); s = p.cmd("Page.addScriptToEvaluateOnNewDocument", source="const G=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...a){return /webgl/.test(t)?null:G.call(this,t,...a)}")["identifier"]; go()
+        time.sleep(.5); p.wait("!!document.querySelector('#fail')&&!document.querySelector('#fail').hidden", 30); ok("no WebGL says so", "needs WebGL" in p.js("document.querySelector('#fail p').textContent")); p.logs.clear(); p.cmd("Page.removeScriptToEvaluateOnNewDocument", identifier=s)
+        # note what is on show at every step of a normal load
+        p.cmd("Page.addScriptToEvaluateOnNewDocument", source="window.seen=[];new MutationObserver(()=>{const l=document.querySelector('#load'),g=document.querySelector('#go');if(l&&g)seen.push([!l.classList.contains('off'),g.disabled,l.innerText.includes('Lighting the road'),!!(window.LS&&LS.ready),document.querySelector('#live').textContent])}).observe(document,{subtree:true,childList:true,attributes:true,characterData:true})"); go(); time.sleep(.5); p.wait("window.LS&&LS.ready", 60); q = p.js("seen")
+        ok("while loading: the message shows and Drive is off", len(q) > 5 and all(d and t for on, d, t, r, l in q if on), f"{len(q)} steps seen"); ok("screen readers hear the start and the end", any(x[4] == "Lighting the road" for x in q) and p.js("document.querySelector('#live').textContent").startswith("Ready"))
+        time.sleep(.5); ok("then the picture shows and Drive is on", not p.js(see % "#load") and p.js("LS.state==='intro'&&!document.querySelector('#go').disabled"))
+        p.tap("Enter"); p.wait("LS.state==='menu'", 60); time.sleep(.5); ok("a key leads to the menu, with a link home", not p.js(see % "#load") and p.js("(a=>a.offsetWidth>0&&a.href)(document.querySelector('#title .home'))") == "https://suryasreenivasan.github.io/")
+        p.js("LS.begin('yard')"); ok("the link is gone while driving", p.js("[...document.querySelectorAll('.home')].every(a=>!a.offsetWidth)")); ok("loading: no console messages", not p.logs, "; ".join(p.logs)[:600])
+
+a = sys.argv[1:]; loading() if "loading" in a else phone() if "phone" in a else roads(a) if a else desk()
 print("ALL PASS" if not bad else f"{bad} FAILED"); sys.exit(bool(bad))

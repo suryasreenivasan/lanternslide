@@ -2,7 +2,7 @@
    python dev/test.py quick  only the car and the roads (a few seconds)"""
 import os, subprocess, sys
 from edge import Page
-here = os.path.dirname(os.path.abspath(__file__)); pages = [] if "quick" in sys.argv else [[], ["harbour", "terrace"], ["cedar", "crown"], ["phone"]]
+here = os.path.dirname(os.path.abspath(__file__)); pages = [] if "quick" in sys.argv else [[], ["harbour", "terrace"], ["cedar", "crown"], ["phone"], ["loading"]]
 with Page("dev/tests.html", gpu=False) as p:
     p.wait("window.ready"); r = p.js("runAll()"); errs = [l for l in p.logs if l.startswith("error")]
 for x in r: print("ok  " if x[0] else "FAIL", x[1], "|", x[2])

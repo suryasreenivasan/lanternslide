@@ -14,9 +14,9 @@ const KEY = 'lanternslide1', save = { best: {}, set: { sfx: .8, music: .6, assis
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { Object.assign(save.best, s.best); Object.assign(save.set, s.set); save.at = s.at; } } catch { }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { } };
 
-let view; try { view = new View($('#view')); } catch (e) { $('#fail').hidden = false; $('#fail').textContent = 'Lanternslide needs WebGL, and this browser would not start it. Try turning on hardware acceleration, or another browser.'; throw e; }
+let view; try { view = new View($('#view')); } catch (e) { loadFailed('Lanternslide needs WebGL, and this browser would not start it. Try turning on hardware acceleration, or use another browser.'); throw e; }
 const sound = new Sound(); sound.vol = { sfx: save.set.sfx, music: save.set.music };
-let state = 'menu', run, course, def, demo = makeDriver({ g: 8.5 }), acc = 0, last = 0, prev = { x: 0, z: 0, h: 0 }, rec = [], ghost = null, since = 0, tipStep = 0, tipT = 0, autopilot = null, picked, manual = false;
+let state = 'load', run, course, def, demo = makeDriver({ g: 8.5 }), acc = 0, last = 0, prev = { x: 0, z: 0, h: 0 }, rec = [], ghost = null, since = 0, tipStep = 0, tipT = 0, autopilot = null, picked, manual = false;
 const calm = () => save.set.motion === 'calm' || save.set.motion === 'auto' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const input = new Input({ playing: () => state === 'play', blur: () => { if (state === 'play' && run.going && !manual) pause(); },
   key(code) { sound.start(); if (state === 'intro') return enter(); if (state === 'play') { if (code === 'KeyR' || code === 'Backspace') restart(); if (code === 'Escape' || code === 'KeyP') pause(); } else if (state === 'pause') { if (code === 'Escape' || code === 'KeyP') resume(); if (code === 'KeyR') restart(); } else if (state === 'result' && since > .4) { if (code === 'KeyR') restart(); if (code === 'Escape') menu(); } else if (state === 'menu' && screen === 'title') { const i = COURSES.findIndex(c => c.id === picked); if (code === 'ArrowDown' || code === 'ArrowUp') { const n = COURSES[(i + (code === 'ArrowDown' ? 1 : COURSES.length - 1)) % COURSES.length]; pick(n.id); $(`[data-id=${n.id}]`).focus(); } if (code === 'Enter' && document.activeElement === body) begin(picked); } },
@@ -26,7 +26,14 @@ let screen = 'title', from = 'title';
 const show = id => { screen = id; document.querySelectorAll('#ui section').forEach(s => s.classList.toggle('on', s.id === id)); if (id && !touchy && input.kind === 'key') $(`#${id} .main`)?.focus({ preventScroll: true }); };
 
 // ---- roads ----
-function load(id) { if (def?.id === id && !view.world?.stale) return; def = COURSES.find(c => c.id === id); course = buildCourse(def); run = makeRun(course, { assist: +save.set.assist }); run.onEvent = event; view.setCourse(course); drawMapBase(); }
+const same = id => def?.id === id && !view.world?.stale, plan = id => { def = COURSES.find(c => c.id === id); course = buildCourse(def); run = makeRun(course, { assist: +save.set.assist }); run.onEvent = event; };
+function load(id) { if (same(id)) return; plan(id); view.setCourse(course); drawMapBase(); }
+// The same thing behind the loading screen, a few milliseconds at a time so the page keeps painting.
+const chan = new MessageChannel(), waiting = []; chan.port1.onmessage = () => waiting.shift()(); const breathe = () => new Promise(r => { waiting.push(r); chan.port2.postMessage(0); });
+let sliced = 0; const slice = async now => { if (now || performance.now() - sliced > 10) { await breathe(); sliced = performance.now(); } };
+const loader = $('#load'), tell = f => { loader.style.setProperty('--done', f.toFixed(3)); }, live = t => { $('#live').textContent = t; };
+async function loadSlowly(id) { if (same(id)) return; tell(0); await slice(true); plan(id); await view.prepare(course, slice, tell); drawMapBase(); }
+function loaded(t) { loader.classList.add('off'); $('#ui').removeAttribute('aria-busy'); $('#go').disabled = false; live(t); }
 function reset() { resetRun(run); run.assist = +save.set.assist; view.reset(); acc = 0; rec = []; since = 0; tipStep = tipT = 0; $('#tip').classList.remove('on'); $('#say').classList.remove('on'); Object.assign(prev, { x: run.car.x, z: run.car.z, h: run.car.h }); hud(true); }
 function begin(id) { sound.start(); load(id); save.at = id; store(); show(null); state = 'play'; input.rest(); body.className = 'play' + (touchy ? ' touchy' : ''); reset(); const b = save.best[id]; ghost = b?.ghost ? { d: b.ghost, at: { i: course.start }, o: {} } : null; $('#litof').textContent = course.lanterns.length; if (!def.intro) say(def.name, input.kind === 'touch' ? 'Touch to start' : def.place); }
 function restart() { begin(def.id); }
@@ -36,8 +43,8 @@ function menu() { sound.hold(false); state = 'menu'; body.className = 'menu' + (
 function pick(id) { picked = id; list(); if (state === 'menu') { load(id); reset(); demo = makeDriver({ g: 8.5 }); } }
 // ---- the opening picture ----
 let intro = null, leaving = false;
-function opening() { load('cedar'); state = 'intro'; body.className = 'intro' + (touchy ? ' touchy' : ''); intro = new Intro(course, view, $('#intro h1'), calm()); $('#enter').textContent = touchy ? 'Tap to start' : 'Press any key'; show('intro'); }
-function enter() { if (leaving) return; leaving = true; sound.play('spark'); sound.play('link'); body.classList.add('leaving'); const go = () => { leaving = false; load(picked); menu(); }; manual ? go() : setTimeout(go, 320); }
+async function opening() { await loadSlowly('cedar'); body.className = 'intro' + (touchy ? ' touchy' : ''); intro = new Intro(course, view, $('#intro h1'), calm()); const hint = $('#enter').textContent = touchy ? 'Tap to start' : 'Press any key'; for (const _ of intro.warm()) await slice(); tell(1); state = 'intro'; show('intro'); loaded('Ready. ' + hint + '.'); }
+function enter() { if (leaving) return; leaving = true; sound.play('spark'); sound.play('link'); if (manual) { leaving = false; load(picked); return menu(); } loader.classList.remove('off'); live('Lighting the road'); setTimeout(async () => { try { state = 'load'; show(null); await loadSlowly(picked); leaving = false; menu(); tick(0); loaded('Choose a road'); } catch (e) { loadFailed(); throw e; } }, 320); }
 $('#intro').addEventListener('click', () => { sound.start(); enter(); });
 const nextRoad = () => { const i = COURSES.indexOf(def); i + 1 < COURSES.length ? begin(COURSES[i + 1].id) : menu(); if (state === 'play') picked = def.id; };
 function list() { $('#courses').innerHTML = COURSES.map(c => { const b = save.best[c.id]; return `<button role="listitem" data-id="${c.id}" aria-pressed="${c.id === picked}"><i class="md md${b?.medal || 0}" title="${['No medal yet', 'Bronze', 'Silver', 'Gold'][b?.medal || 0]}"></i><span><strong>${c.name}</strong><small>${c.place}</small></span><span class="best">${b ? `${fmt(b.score)}<br><small>${b.lit} of ${b.of} lit</small>` : c.intro ? '<small>start here</small>' : ''}</span></button>`; }).join(''); }
@@ -102,7 +109,7 @@ function hud(dt) {
 
 // ---- loop ----
 function tick(dt) {
-  const held = input.read(); if (state === 'intro') { view.calm = calm(); intro.frame(dt); sound.music(0, true); return; }   // read every frame, so a gamepad works in the menus too
+  if (state === 'load') return; const held = input.read(); if (state === 'intro') { view.calm = calm(); intro.frame(dt); sound.music(0, true); return; }   // read every frame, so a gamepad works in the menus too
   const playing = state === 'play', inp = playing && !autopilot ? held : null; let brake = false;
   if (state !== 'pause') { acc = Math.min(acc + dt, .12);
     while (acc >= DT) { acc -= DT; prev.x = run.car.x; prev.z = run.car.z; prev.h = run.car.h; const p = playing && !autopilot ? inp : drive(playing ? autopilot : demo, run, DT); brake = p.brake > .1; stepRun(run, p); if (playing && run.going && run.step % 12 === 0) rec.push(Math.round(run.car.x * 50), Math.round(run.car.z * 50), Math.round(run.car.h * 500)); }
@@ -122,7 +129,6 @@ for (const k of ['sfx', 'music', 'assist', 'motion', 'gfx', 'ghost']) { const e 
 const gfx = () => { view.auto = save.set.gfx === 'auto'; view.setLevel(view.auto ? 2 : +save.set.gfx); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(); });
 
-gfx(); picked = COURSES.some(c => c.id === save.at) ? save.at : COURSES[0].id; opening();
-// Handles for the test scripts. `manual` stops the clock so a script can step it.
-window.LS = { view, sound, input, save, get run() { return run; }, get state() { return state; }, begin, enter, get intro() { return intro; }, restart, pause, resume, menu, pick, COURSES, tick, set manual(v) { manual = v; }, set auto(v) { autopilot = v ? makeDriver(v === true ? { g: 8.5 } : v) : null; }, go(sec, fps = 60) { for (let i = 0; i < sec * fps; i++) tick(1 / fps); }, ready: true };
-requestAnimationFrame(t => { last = t; loop(t); });
+gfx(); picked = COURSES.some(c => c.id === save.at) ? save.at : COURSES[0].id; // Handles for the test scripts. `manual` stops the clock so a script can step it.
+window.LS = { view, sound, input, save, get run() { return run; }, get state() { return state; }, begin, enter, get intro() { return intro; }, restart, pause, resume, menu, pick, COURSES, tick, set manual(v) { manual = v; }, set auto(v) { autopilot = v ? makeDriver(v === true ? { g: 8.5 } : v) : null; }, go(sec, fps = 60) { for (let i = 0; i < sec * fps; i++) tick(1 / fps); }, ready: false };
+opening().then(() => { LS.ready = true; requestAnimationFrame(t => { last = t; loop(t); }); }, e => { loadFailed(); throw e; });
