@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Lanternslide</title>
 <meta name="description" content="A night drifting game. You carry a flame that only burns while you slide. Use it to light the road.">
-<meta name="theme-color" content="#101a3a"><meta property="og:title" content="Lanternslide"><meta property="og:description" content="You carry a flame that only burns while you slide. Light the road."><meta property="og:image" content="docs/slide.jpg">
+<meta name="theme-color" content="#101a3a"><meta property="og:title" content="Lanternslide"><meta property="og:description" content="You carry a flame that only burns while you slide. Light the road."><meta property="og:type" content="website"><meta property="og:url" content="https://suryasreenivasan.github.io/lanternslide/"><meta property="og:image" content="https://suryasreenivasan.github.io/lanternslide/docs/intro.jpg"><meta property="og:image:alt" content="A car slides through a mountain hairpin at night with a wheel in the gutter"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23101a3a'/><path d='M16 4c1 6 8 8 8 15a8 8 0 0 1-16 0c0-4 3-5 4-9 2 1 3 2 3 4 1-3 2-6 1-10z' fill='%23ff9a3c'/></svg>">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -19,11 +19,21 @@
   <div id="say"></div><div id="tip"></div><div id="floats"></div>
 </div>
 <div id="touch"><div id="tsteer"><i></i></div><button data-pedal="b">Brake</button><button data-pedal="h">Hand&shy;brake</button><button id="tpause" aria-label="Pause">II</button><button id="tretry" aria-label="Restart">↺</button></div>
-<main id="ui">
+<div id="load"><b aria-hidden="true">Lanternslide</b><p>Lighting the road…</p><i></i></div>
+<p id="live" role="status"></p>
+<div id="fail" role="alert" hidden><p></p><div class="row"><button onclick="location.reload()">Try again</button><a class="home" href="https://suryasreenivasan.github.io/">More projects</a></div></div>
+<noscript><style>#load i{display:none}#load p{visibility:hidden}</style><p id="nojs">Lanternslide needs JavaScript. Turn it on for this page, then reload.</p></noscript>
+<script>
+  // Runs before the game's own files, so a file that never arrives still ends in a message.
+  function loadFailed(why) { if (!document.querySelector('#fail').hidden) return; document.querySelector('#fail p').textContent = why || 'The game could not finish loading. Check your connection, then try again.'; document.querySelector('#fail').hidden = false; document.querySelector('#load').remove(); document.querySelector('#live').textContent = ''; }
+  setTimeout(function () { document.querySelector('#live').textContent = 'Lighting the road'; }, 100);
+  setTimeout(function () { var p = document.querySelector('#load:not(.off) p'); if (p && !(window.LS && LS.ready)) p.textContent = document.querySelector('#live').textContent = 'Still lighting the road. This is a slow connection…'; }, 20000);
+</script>
+<main id="ui" aria-busy="true">
   <section id="intro"><h1 aria-label="Lanternslide"></h1><p>Your flame only burns while you slide</p><button id="enter">Press any key</button></section>
-  <section id="title" class="on"><header><h1>Lantern<span>slide</span></h1><p>You carry a flame that only burns while you slide. <br>Light the road.</p></header>
+  <section id="title"><header><h1>Lantern<span>slide</span></h1><p>You carry a flame that only burns while you slide. <br>Light the road.</p></header>
     <div id="courses" role="list"></div>
-    <div class="row"><button id="go" class="main">Drive</button><button data-go="settings">Settings</button></div>
+    <div class="row"><button id="go" class="main" disabled>Drive</button><button data-go="settings">Settings</button><a class="home" href="https://suryasreenivasan.github.io/">More projects</a></div>
     <p class="keys"><kbd>↑</kbd> go <kbd>←</kbd><kbd>→</kbd> steer <kbd>Space</kbd> handbrake <kbd>↓</kbd> brake <kbd>R</kbd> restart <kbd>Esc</kbd> pause</p></section>
   <section id="pause"><h2>Paused</h2><button id="resume" class="main">Keep driving</button><button id="again">Restart</button><button data-go="settings">Settings</button><button id="quit">All roads</button></section>
   <section id="settings"><h2>Settings</h2>
@@ -35,6 +45,5 @@
     <button id="back" class="main">Done</button></section>
   <section id="result"><h2 id="rname"></h2><div id="medal"></div><b id="rscore"></b><p id="rnote"></p><dl id="rstats"></dl><div class="row"><button id="next" class="main">Next road</button><button id="retry">Again <kbd>R</kbd></button><button id="roads">All roads</button></div></section>
 </main>
-<div id="fail" hidden></div>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js" onerror="loadFailed()"></script>
 </body></html>

@@ -9,7 +9,8 @@ const THEMES = {
   snow: { sky0: 0x0c1638, sky1: 0x6f93c4, glow: 0xdbe6f5, fog: 0x6a8cbc, fogD: .0030, ground: 0x8299c4, high: 0x9fb4d8, cut: 0x5f6d8b, road: 0x5e6b8a, rail: 0xa3b7d8, rail2: 0x8fa5cb, amb: 0x7896c8, low: 0x3a4d82, cloud: 1, mist: [8, 34], moon: [-.6, .3, -.55], trees: 280, grass: 0, houses: 3, base: (n, m, y) => y - 34 + 46 * n + 10 * m },
 };
 
-export function buildWorld(course, quality = 2) {
+/** Builds a road's world in small steps, so a loading screen can keep painting. Yields between steps and returns the finished world. */
+export function* worldSteps(course, quality = 2) {
   const T = THEMES[course.def.theme], S = course.def.seed, rand = rng(S * 977), root = new THREE.Group(), { n, x, y, z, h, w, k } = course, B = course.box;
   U.uFog.value.copy(col(T.fog)); U.uFogGlow.value.copy(col(T.glow)); U.uFogD.value = T.fogD; U.uSky.value.copy(col(T.amb)); U.uGround.value.copy(col(T.low)); U.uMoon.value.set(...T.moon).normalize(); U.uMistY.value.set(...T.mist);
   const add = (m, order) => { m.frustumCulled = m.frustumCulled && order === undefined; if (order !== undefined) m.renderOrder = order; root.add(m); return m; };
@@ -18,7 +19,7 @@ export function buildWorld(course, quality = 2) {
   const M = 150, gx = B.x0 - M, gz = B.z0 - M, sx = B.x1 - B.x0 + 2 * M, sz = B.z1 - B.z0 + 2 * M, cell = Math.max(4, Math.sqrt(sx * sz / 26000)), nx = Math.ceil(sx / cell) + 1, nz = Math.ceil(sz / cell) + 1;
   const H = new Float32Array(nx * nz), D = new Float32Array(nx * nz), pts = []; for (let i = 0; i < n; i += 4) pts.push(i);
   let yMin = 1e9; for (let i = 0; i < n; i++) yMin = Math.min(yMin, y[i]);
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+  for (let j = 0; j < nz; j++) { yield; for (let i = 0; i < nx; i++) {
     const X = gx + i * cell, Z = gz + j * cell; let best = 1e9, bi = 0, sw = 0, sy = 0;
     for (const p of pts) { const dx = x[p] - X, dz = z[p] - Z, q = dx * dx + dz * dz; if (q < best) { best = q; bi = p; } const ww = 1 / (q * q + 40); sw += ww; sy += ww * y[p]; }
     const d = Math.max(0, Math.sqrt(best) - w[bi] / 2 - SHOULDER), ry = sy / sw, big = fbm(X / 130 + 9, Z / 130 + 3, S), small = fbm(X / 31, Z / 31, S + 7) - .5;
@@ -26,19 +27,20 @@ export function buildWorld(course, quality = 2) {
     const near = y[bi] - .35, t = smooth(cell * .75 + .5, cell * .75 + 26, d); let v = lerp(lerp(near, ry - .35, smooth(3, 18, d)), hh, t);
     if (T.step && d > 6) { const q = v / T.step, f = q - Math.floor(q); v = lerp(v, (Math.floor(q) + smooth(.5, 1, f)) * T.step, smooth(6, 18, d)); }
     H[j * nx + i] = v; D[j * nx + i] = d;
-  }
+  } }
   const height = (X, Z) => { const u = clamp((X - gx) / cell, 0, nx - 1.001), v = clamp((Z - gz) / cell, 0, nz - 1.001), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, q = j * nx + i; return a + b < 1 ? H[q] + (H[q + 1] - H[q]) * a + (H[q + nx] - H[q]) * b : H[q + nx + 1] + (H[q + nx] - H[q + nx + 1]) * (1 - a) + (H[q + 1] - H[q + nx + 1]) * (1 - b); };
   const dist = (X, Z) => D[clamp(Math.round((Z - gz) / cell), 0, nz - 1) * nx + clamp(Math.round((X - gx) / cell), 0, nx - 1)];
   { const P = new Float32Array(nx * nz * 3), N = new Float32Array(nx * nz * 3), C = new Float32Array(nx * nz * 3), W = new Float32Array(nx * nz), idx = [], g0 = col(T.ground), g1 = col(T.high), g2 = col(T.cut), c = new THREE.Color();
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const q = j * nx + i, X = gx + i * cell, Z = gz + j * cell; P.set([X, H[q], Z], q * 3);
+    for (let j = 0; j < nz; j++) { yield; for (let i = 0; i < nx; i++) { const q = j * nx + i, X = gx + i * cell, Z = gz + j * cell; P.set([X, H[q], Z], q * 3);
       const dx = H[q + (i < nx - 1 ? 1 : 0)] - H[q - (i ? 1 : 0)], dz = H[q + (j < nz - 1 ? nx : 0)] - H[q - (j ? nx : 0)], v = [-dx, 2 * cell, -dz], l = Math.hypot(...v); N.set(v.map(e => e / l), q * 3);
       const st = v[1] / l; c.copy(g0).lerp(g1, noise(X / 22, Z / 22, S)).lerp(g2, smooth(.86, .7, st)).multiplyScalar(.82 + .36 * noise(X / 6, Z / 6, S + 3)); C.set([c.r, c.g, c.b], q * 3); W[q] = T.step ? smooth(9, 16, D[q]) : 0;
-      if (i < nx - 1 && j < nz - 1) idx.push(q, q + nx, q + 1, q + 1, q + nx, q + nx + 1); }
+      if (i < nx - 1 && j < nz - 1) idx.push(q, q + nx, q + 1, q + 1, q + nx, q + nx + 1); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('aW', new THREE.BufferAttribute(W, 1)); g.setIndex(idx);
     add(new THREE.Mesh(g, lit({ attr: 'attribute float aW;', varying: 'varying float vW;', vert: 'vW=aW;', frag: `
       alb*=.86+.28*vn(vP.xz*1.7)*step(.02,1.); ${T.cloud ? 'alb+=.12*smoothstep(.985,1.,h21(floor(vP.xz*9.)))*smoothstep(40.,8.,length(vP-cameraPosition));' : ''}
       ${T.step ? `float ty=fract(vP.y/${T.step.toFixed(1)}+.02); float wt=smoothstep(.45,.6,vW)*smoothstep(.115,.085,ty+.03*vn(vP.xz*.6)); if(wt>0.){ vec3 R=reflect(-V,normalize(vec3(sin(vP.x*1.9+uTime*.7)*.012,1.,cos(vP.z*1.7+uTime*.6)*.012))); vec3 sky=mix(uFogGlow*.75,uSky*.9,smoothstep(0.,.55,R.y))+vec3(.9,.95,1.)*pow(max(dot(R,uMoon),0.),260.)*1.3; float rows=smoothstep(.35,.1,abs(fract(vP.x*.9+vn(vP.xz*.3))-.5))*.25*smoothstep(60.,20.,length(vP-cameraPosition)); alb=mix(alb,vec3(.10,.17,.25),wt*(1.-rows)); add+=sky*wt*(.35+.5*pow(1.-max(V.y,0.),3.))*(1.-rows)+lampAt(vP-normalize(vec3(V.x,0.,V.z))*3.)*.35*wt; }` : ''}` }))); }
 
+  yield;
   // ---- road ----
   { const P = [], A = [], N = [], C = [], idx = [], cr = col(T.road), J = T.gutter ? 15 : 9;
     for (let i = 0; i < n; i++) { const e = w[i] / 2 + SHOULDER + .3, c = Math.cos(h[i]), s = Math.sin(h[i]); const q0 = w[i] / 2, across = T.gutter ? [e, q0 + .86, q0 + .74, q0 + .28, q0 + .16, q0 * .66, q0 * .33] : null; for (let j = 0; j < J; j++) { const d = across ? (j === 7 ? 0 : j < 7 ? -across[j] : across[14 - j]) : (j / (J - 1) * 2 - 1) * e, dip = across && (j === 2 || j === 3 || j === 11 || j === 12) ? .24 : 0; P.push(x[i] + c * d, y[i] + .015 * (1 - Math.abs(d) / e) - dip, z[i] - s * d); A.push(d, w[i] / 2, i); N.push(0, 1, 0); C.push(cr.r, cr.g, cr.b); if (i < n - 1 && j < J - 1) { const q = i * J + j; idx.push(q, q + J, q + 1, q + 1, q + J, q + J + 1); } } }
@@ -55,6 +57,7 @@ export function buildWorld(course, quality = 2) {
       float fr=pow(1.-max(V.y,0.),4.); add+=mix(uFogGlow*.8,uSky*.6,smoothstep(0.,.5,R.y))*fr*wet*.55+vec3(.75,.85,1.)*pow(max(dot(R,uMoon),0.),90.)*wet*.6;
       vec3 dv=-normalize(vec3(V.x,0.,V.z)); add+=(lampAt(vP+dv*4.5)+lampAt(vP+dv*9.)*.7)*fr*wet*1.1;` }))); }
 
+  yield;
   // ---- rails: one continuous profile each side ----
   { const m = new Mesher(), c1 = col(T.rail), c2 = col(T.rail2), snow = T.cloud, prof = snow ? [[0, -.3], [.12, .42], [.5, .74], [1.15, .62], [1.9, -.4]] : [[0, -.3], [.03, .56], [.0, .6], [.0, .74], [.34, .74], [.34, -.6]];
     const step = 2; for (const sd of [1, -1]) for (let i = 0; i + step < n; i += step) { const bend = Math.abs(k[i]) > .012 && Math.sign(k[i]) !== sd, stripe = bend && !snow && (i >> 2) % 2;
@@ -62,6 +65,7 @@ export function buildWorld(course, quality = 2) {
       for (let j = 0; j + 1 < prof.length; j++) { const a = P(i, prof[j]), b = P(i + step, prof[j]), c = P(i + step, prof[j + 1]), d = P(i, prof[j + 1]), kc = j === 0 && stripe ? c2 : j >= 2 && !snow ? (bend ? c1 : c2) : c1; sd > 0 ? m.quad(a, b, c, d, kc) : m.quad(a, d, c, b, kc); } }
     add(new THREE.Mesh(m.geo(), lit({ side: THREE.DoubleSide, frag: `alb*=.8+.3*vn(vP.xz*4.+vP.y*3.);` }))); }
 
+  yield;
   // ---- lanterns ----
   const LN = course.lanterns, litA = new THREE.InstancedBufferAttribute(new Float32Array(LN.length), 1), mtx = new THREE.Matrix4(), e = new THREE.Euler(), qt = new THREE.Quaternion(), v3 = (a, b, c) => new THREE.Vector3(a, b, c);
   litA.setUsage(THREE.DynamicDrawUsage);
@@ -85,6 +89,7 @@ export function buildWorld(course, quality = 2) {
   add(new THREE.Mesh(halo.g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: U, vertexShader: `attribute vec4 iP; attribute float aLit; varying vec2 q; varying float a; void main(){ q=position.xy; vec4 v=viewMatrix*vec4(iP.xyz,1.); a=aLit*(.75+.25*smoothstep(260.,30.,-v.z)); v.xy+=q*iP.w*(1.+smoothstep(20.,160.,-v.z)*.8+max(0.,-v.z-160.)*.007)*step(.01,aLit); v.z+=.6; gl_Position=projectionMatrix*v; }`,
     fragmentShader: `varying vec2 q; varying float a; void main(){ float r=length(q); float g=max(0.,1.-r); gl_FragColor=vec4(vec3(1.,.52,.20)*(g*g*g*.55+g*.05)*a,1.); }` })), 8).frustumCulled = false;
 
+  yield;
   // ---- light map: a top-down picture of lantern light that every surface reads ----
   const LM = new THREE.WebGLRenderTarget(quality > 1 ? 768 : 512, quality > 1 ? 768 : 512, { depthBuffer: false }), lmScene = new THREE.Scene(), lmCam = new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1), bx = gx + 60, bz = gz + 60, bw = sx - 120, bh = sz - 120;
   U.uLight.value = LM.texture; U.uBox.value.set(bx, bz, 1 / bw, 1 / bh);
@@ -92,6 +97,7 @@ export function buildWorld(course, quality = 2) {
   const bowls = [...course.gates.flatMap(g => g.bowls), ...course.finishBowls]; bowls.forEach((b, i) => sp.A.iP.setXYZ(LN.length + i, b.x, b.z, 16));
   const lm = new THREE.Mesh(sp.g, new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, side: THREE.DoubleSide, uniforms: { b: U.uBox }, vertexShader: `uniform vec4 b; attribute vec3 iP; attribute float iL; varying vec2 q; varying float l; void main(){ q=position.xy; l=iL; vec2 p=(iP.xy+q*iP.z-b.xy)*b.zw*2.-1.; gl_Position=vec4(p,0.,1.); }`, fragmentShader: `varying vec2 q; varying float l; void main(){ float r=length(q), g=max(0.,1.-r); gl_FragColor=vec4(vec3(g*g*.3*l),1.); }` })); lm.frustumCulled = false; lmScene.add(lm);
 
+  yield;
   // ---- things that grow and things people built ----
   const place = (count, min, max, test) => { const o = []; for (let q = 0; q < count * 14 && o.length < count; q++) { const X = gx + 12 + rand() * (sx - 24), Z = gz + 12 + rand() * (sz - 24), d = dist(X, Z); if (d < min || d > max) continue; const Y = height(X, Z); if (test && !test(X, Y, Z, d)) continue; o.push([X, Y, Z, d]); } return o; };
   const land = (X, Y) => T.sea !== 0 || Y > 1.6;
@@ -108,6 +114,7 @@ export function buildWorld(course, quality = 2) {
     for (const s of [1, -1]) for (const q of [-1.5, 1.5]) m.box(q, .9, 2.52 * s, 1.3, 1.1, .06, wn);
     inst(m.geo(), lit({ up: 'position.y*.4', frag: 'alb*=.8+.3*vn(vP.xz*1.3+vP.y*2.);' }), place(T.houses, 8, 30, (X, Y, Z) => land(X, Y) && Math.abs(height(X + 4, Z) - Y) < 2.4 && Math.abs(height(X, Z + 4) - Y) < 2.4), ([X, , Z]) => { let b = 0, bd = 1e9; for (let i = 0; i < n; i += 5) { const d = (x[i] - X) ** 2 + (z[i] - Z) ** 2; if (d < bd) { bd = d; b = i; } } const s = .85 + rand() * .4; return [h[b] + Math.PI / 2 + (rand() - .5) * .3, s, s, .85 + rand() * .3]; }); }
 
+  yield;
   // ---- sea, or a floor of cloud ----
   if (T.sea === 0 || T.cloud) {
     const g = new THREE.PlaneGeometry(2600, 2600, 1, 1); g.rotateX(-Math.PI / 2); g.translate((B.x0 + B.x1) / 2, T.cloud ? yMin - 26 : 0, (B.z0 + B.z1) / 2); g.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
@@ -118,6 +125,7 @@ export function buildWorld(course, quality = 2) {
       const pts2 = place(T.boats, 18, 130, (X, Y) => Y < -2).map(p => [p[0], .05, p[2]]); inst(m.geo(), lit(), pts2, () => [rand() * 6.3, 1.1, 1.1, .8 + rand() * .4]); }
   }
 
+  yield;
   // ---- sky: moon, stars, banded cloud and rows of far hills, all in one shader ----
   { const g = new THREE.SphereGeometry(1500, 32, 20); const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...U, s0: { value: col(T.sky0) }, s1: { value: col(T.sky1) } }, vertexShader: 'varying vec3 d; void main(){ d=position; vec4 p=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); gl_Position=p.xyww; }',
     fragmentShader: `varying vec3 d; uniform vec3 s0,s1; ${LIGHT} float a,a2,aw; float sn(float k,float o,float y){ return mix(vn(vec2(a*k+o,y)),vn(vec2(a2*k+o+50.,y)),aw); } void main(){ vec3 v=normalize(d); float e=v.y; a=atan(v.x,v.z); a2=atan(-v.x,-v.z); aw=smoothstep(2.5,3.,abs(a)); vec3 c=mix(s1,s0,smoothstep(-.02,.62,e)); float m=dot(v,uMoon); c+=uFogGlow*(pow(max(m,0.),6.)*.16+pow(max(m,0.),60.)*.22);
@@ -129,7 +137,7 @@ export function buildWorld(course, quality = 2) {
 
   // ---- lantern state ----
   const cur = new Float32Array(LN.length), bowl = new Float32Array(bowls.length); let dirty = true;
-  return { root, height, bowls, theme: T, lights: cur, target: LM,
+  return { root, height, bowls, theme: T, lights: cur, target: LM, scene2: lmScene, cam2: lmCam,
     /** lit: 0 dark, 1 alight but at risk (it flickers), 2 kept */
     update(rd, lit, dt, t, gate, fin, calm) {
       let ch = dirty; dirty = false;
@@ -139,3 +147,4 @@ export function buildWorld(course, quality = 2) {
     }, bowl,
     dispose() { root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); sp.g.dispose(); lm.material.dispose(); LM.dispose(); } };
 }
+export function buildWorld(course, quality) { const g = worldSteps(course, quality); let q; while (!(q = g.next()).done); return q.value; }
