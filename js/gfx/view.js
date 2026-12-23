@@ -57,12 +57,12 @@ export class View {
     if (this.lost) return; this.size(); const c = run.car, L = LEVELS[this.level], P = run.pos, calm = this.calm; this.time += dt; const t = this.time; U.uTime.value = t;
     const ry = o.y ?? P.y, X = pose.x, Z = pose.z, Hh = pose.h, sh = Math.sin(Hh), ch = Math.cos(Hh), heat = run.alive ? run.heat : 0;
     const slope = run.course.g[P.i] * Math.cos(Hh - P.h);
-    this.car.root.position.set(X, ry, Z); this.car.root.rotation.set(-Math.atan(slope), Hh, 0, 'YXZ'); this.car.setMotion(c, dt); this.car.uniforms.uBrake.value = o.brake ? 1 : 0;
+    this.car.root.position.set(X, ry, Z); this.car.root.rotation.set(-Math.atan(slope), Hh, 0, 'YXZ'); if (o.tilt) { this.car.root.position.y -= o.tilt.drop; this.car.root.rotation.z += o.tilt.roll; this.car.root.rotation.x += o.tilt.pitch; } this.car.setMotion(c, dt); this.car.uniforms.uBrake.value = o.brake ? 1 : 0;
     this.shadow.position.set(X, ry + .03, Z); this.shadow.rotation.set(-Math.atan(slope), Hh, 0, 'YXZ');
     U.uCar.value.set(X + sh * 1.6, ry + .8, Z + ch * 1.6); U.uCarF.value.set(sh, slope - .06, ch).normalize();
     // flame
     const want = run.alive ? .3 + heat * .62 : 0; this.flameSize += (want - this.flameSize) * Math.min(1, dt * (want > this.flameSize ? 9 : 14)); const fl = this.flameSize, bx = X - sh * .4 , bz = Z - ch * .4, by = ry + 1.42;
-    const flick = calm ? 1 : .88 + .12 * Math.sin(t * 17) * Math.sin(t * 11.3), low = run.alive && !run.sliding ? .55 + .45 * clamp(run.breath / 1.7, 0, 1) : 1;
+    const flick = calm ? 1 : .88 + .12 * Math.sin(t * 17) * Math.sin(t * 11.3), low = run.alive && !run.sliding ? .55 + .45 * clamp(run.breath / 2.2, 0, 1) : 1;
     U.uFlame.value.set(bx, by + .7, bz, fl * 1.5 * flick * low);
     this.flames.begin(); this.flames.put(bx, by, bz, fl * (.75 + .25 * low), 3); this.world.bowls.forEach((b, i) => this.flames.put(b.x, b.y - .2, b.z, this.world.bowl[i] * .95, i * 5.7 + 1)); this.flames.end();
     if (run.alive && Math.random() < dt * (6 + 40 * heat)) this.sparks.add(bx, by + .4 + fl * .5, bz, c.u * sh * .5 + (Math.random() - .5), 1 + Math.random() * 1.5, c.u * ch * .5 + (Math.random() - .5), .5 + Math.random() * .8, .018 + .014 * heat, -.6);
@@ -96,6 +96,7 @@ export class View {
       const f = 5 + v * 4; this.look.set(X + sd * f, Y + .95 + gy * f * .7, Z + cd * f); cam.up.set(0, 1, 0); cam.lookAt(this.look); if (!calm) cam.rotateZ(clamp(-c.r * .022, -.05, .05));
       const fov = 58 + (calm ? 5 : 20 * v * v + this.punch * 3) + tall * 14; this.fov = this.snap ? fov : lerp(this.fov, fov, Math.min(1, dt * 5));
     } else if (mode === 'orbit') { const a = this.time * (calm ? .02 : .1) + 2.2, r = 6.2 + tall * 5, tx = X + Math.sin(a) * r, tz = Z + Math.cos(a) * r; cam.position.set(tx, Math.max(Y + 1.7, this.world.height(tx, tz) + 1), tz); cam.lookAt(X + (cam.aspect > 1.2 ? Math.cos(a) * -1.6 : 0), Y + .9 - tall * 1.5, Z + (cam.aspect > 1.2 ? Math.sin(a) * 1.6 : 0)); this.fov = 48; }
+    else if (mode === 'poster') { cam.position.copy(o.eye); cam.lookAt(o.aim); this.fov = o.fov; }
     else { // rise from the car to a view of the whole road
       const B = run.course.box, k = smooth(.4, 5, o.since || 0), cx = (B.x0 + B.x1) / 2, cz = (B.z0 + B.z1) / 2, C_ = run.course, ex = C_.x[C_.n - 1] - C_.x[0], ez = C_.z[C_.n - 1] - C_.z[0], R = Math.max(Math.hypot(ex, ez), 160) * (cam.aspect > 1 ? .5 : .85), a = Math.atan2(ex, ez) + (cam.aspect > 1 ? Math.PI / 2 : .35) + .25 + (calm ? 0 : (o.since || 0) * .02), my = run.course.y[run.course.n >> 1]; const f = this.from ??= { p: cam.position.clone(), l: this.look.clone() };
       cam.position.lerpVectors(f.p, new V3(cx + Math.sin(a) * R, my + R * .8, cz + Math.cos(a) * R), k); const l = new V3().lerpVectors(f.l, new V3(cx + Math.sin(a) * R * .12, my, cz + Math.cos(a) * R * .12), k); cam.lookAt(l); this.fov = 60; U.uFogD.value = lerp(this.world.theme.fogD, .0009, k); }

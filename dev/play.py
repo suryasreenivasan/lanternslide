@@ -9,7 +9,8 @@ window.playKeys=async(max=80)=>{const {makeDriver,drive}=await import('/js/drive
 def desk():
     with Page("index.html") as p:
         p.wait("window.LS&&LS.ready", 40); p.js("LS.manual=true;LS.view.auto=false;LS.view.setLevel(0);1"); p.js(DRIVE)
-        ok("opens on the menu with five roads", p.js("LS.state==='menu'&&document.querySelectorAll('#courses button').length===5"))
+        ok("opens on the hairpin picture", p.js("LS.state==='intro'&&document.querySelector('#intro').classList.contains('on')")); p.js("LS.go(5,30)"); ok("the title lights up letter by letter", p.js("document.querySelectorAll('#intro h1 i.lit').length") == 12)
+        p.js("press('Enter',1);press('Enter',0)"); ok("any key leads to the menu with five roads", p.js("LS.state==='menu'&&document.querySelectorAll('#courses button').length===5"))
         p.js("document.querySelector('#go').click()"); ok("Drive starts First Light", p.js("LS.state+LS.run.course.def.id") == "playyard")
         tips = p.js("playKeys()"); ok("the lesson walks through its tips", len(tips) >= 6 and "to go" in tips[0], f"{len(tips)} tips: " + " / ".join(t[:26] for t in tips))
         r = p.js("({s:LS.state,sc:LS.run.score,m:LS.run.medal,l:LS.run.litCount,b:LS.save.best.yard,t:document.querySelector('#rscore').textContent,k:document.querySelector('#result').classList.contains('on')})"); ok("finishing shows the result and saves it", r["s"] == "result" and r["k"] and r["b"]["score"] == r["sc"], f"{r['t']} points, medal {r['m']}, ghost {len(json.dumps(r['b']['ghost'])) // 1024} kB")
@@ -34,7 +35,7 @@ def roads(names):
 
 def phone():
     with Page("index.html", (390, 844), mobile=True) as p:
-        p.wait("window.LS&&LS.ready", 40); p.js("LS.manual=true;LS.view.auto=false;LS.view.setLevel(0);LS.begin('yard');LS.go(.2,30)")
+        p.wait("window.LS&&LS.ready", 40); p.js("LS.manual=true;LS.view.auto=false;LS.view.setLevel(0);LS.go(4,30)"); w = p.js("[document.querySelector('#intro h1').getBoundingClientRect().right,innerWidth]"); ok("phone: the title fits the screen", w[0] <= w[1], w); p.cmd("Input.dispatchTouchEvent", type="touchStart", touchPoints=[dict(x=195, y=300)]); p.cmd("Input.dispatchTouchEvent", type="touchEnd", touchPoints=[]); time.sleep(.4); ok("phone: a tap opens the menu", p.js("LS.state") == "menu"); p.js("LS.begin('yard');LS.go(.2,30)")
         ok("phone: touch controls show", p.js("getComputedStyle(document.querySelector('#touch')).display") == "block")
         mid = lambda q: p.js(f"(()=>{{const r=document.querySelector('{q}').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()")
         hx, hy = mid("[data-pedal=h]"); touch = lambda kind, *pts: p.cmd("Input.dispatchTouchEvent", type=kind, touchPoints=[dict(x=x, y=y, id=i) for i, x, y in pts])
@@ -44,6 +45,7 @@ def phone():
         w = p.js("[document.documentElement.scrollWidth,innerWidth]"); ok("phone: nothing runs off the side", w[0] <= w[1], w)
         p.js("""window.fake={connected:true,axes:[0,0],buttons:Array.from({length:17},()=>({value:0,pressed:false}))};navigator.getGamepads=()=>[fake];LS.begin('yard');fake.buttons[7]={value:1,pressed:true};LS.go(3,30);fake.axes[0]=-1;fake.buttons[0]={value:1,pressed:true};LS.go(.4,30);fake.buttons[0]={value:0,pressed:false};LS.go(.8,30)""")
         ok("gamepad: trigger, stick and A button drive and slide", p.js("LS.run.alive&&LS.run.car.beta<-.2"), p.js("LS.run.car.beta.toFixed(2)")); p.js("fake.buttons[3]={value:1,pressed:true};LS.tick(1/30)"); ok("gamepad: Y restarts", p.js("LS.run.t<.1"))
+        p.js("fake.buttons.forEach(b=>{b.value=0;b.pressed=false});LS.tick(1/30);LS.menu();LS.pick('yard');LS.tick(1/30);fake.buttons[13].pressed=true;LS.tick(1/30);fake.buttons[13].pressed=false;LS.tick(1/30);fake.buttons[0].pressed=true;LS.tick(1/30)"); ok("gamepad: picks a road and starts it from the menu", p.js("LS.state+LS.run.course.def.id") == "playharbour")
         ok("phone: no console messages", not p.logs, "; ".join(p.logs)[:600])
 a = sys.argv[1:]; phone() if "phone" in a else roads(a) if a else desk()
 print("ALL PASS" if not bad else f"{bad} FAILED"); sys.exit(bool(bad))

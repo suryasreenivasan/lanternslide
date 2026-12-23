@@ -6,6 +6,7 @@ import { makeDriver, drive } from './driver.js';
 import { View } from './gfx/view.js';
 import { Sound } from './audio.js';
 import { Input } from './input.js';
+import { Intro } from './intro.js';
 const $ = s => document.querySelector(s), body = document.body, clamp = (x, a, b) => x < a ? a : x > b ? b : x, fmt = n => Math.round(n).toLocaleString('en-US'), clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 // ---- saved things ----
@@ -18,8 +19,8 @@ const sound = new Sound(); sound.vol = { sfx: save.set.sfx, music: save.set.musi
 let state = 'menu', run, course, def, demo = makeDriver({ g: 8.5 }), acc = 0, last = 0, prev = { x: 0, z: 0, h: 0 }, rec = [], ghost = null, since = 0, tipStep = 0, tipT = 0, autopilot = null, picked, manual = false;
 const calm = () => save.set.motion === 'calm' || save.set.motion === 'auto' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const input = new Input({ playing: () => state === 'play', blur: () => { if (state === 'play' && run.going && !manual) pause(); },
-  key(code) { sound.start(); if (state === 'play') { if (code === 'KeyR' || code === 'Backspace') restart(); if (code === 'Escape' || code === 'KeyP') pause(); } else if (state === 'pause') { if (code === 'Escape' || code === 'KeyP') resume(); if (code === 'KeyR') restart(); } else if (state === 'result' && since > .4) { if (code === 'KeyR') restart(); if (code === 'Escape') menu(); } else if (state === 'menu' && screen === 'title') { const i = COURSES.findIndex(c => c.id === picked); if (code === 'ArrowDown' || code === 'ArrowUp') { const n = COURSES[(i + (code === 'ArrowDown' ? 1 : COURSES.length - 1)) % COURSES.length]; pick(n.id); $(`[data-id=${n.id}]`).focus(); } if (code === 'Enter' && document.activeElement === body) begin(picked); } },
-  pad(i) { sound.start(); if (state === 'play') { if (i === 3) restart(); if (i === 9) pause(); } else if (state === 'pause') { if (i === 9 || i === 0) resume(); if (i === 3) restart(); if (i === 1) menu(); } else if (state === 'result') { if (i === 3) restart(); if (i === 0) nextRoad(); if (i === 1) menu(); } else if (screen === 'title') { const n = COURSES.findIndex(c => c.id === picked); if (i === 12) pick(COURSES[(n + COURSES.length - 1) % COURSES.length].id); if (i === 13) pick(COURSES[(n + 1) % COURSES.length].id); if (i === 0 || i === 9) begin(picked); } } });
+  key(code) { sound.start(); if (state === 'intro') return enter(); if (state === 'play') { if (code === 'KeyR' || code === 'Backspace') restart(); if (code === 'Escape' || code === 'KeyP') pause(); } else if (state === 'pause') { if (code === 'Escape' || code === 'KeyP') resume(); if (code === 'KeyR') restart(); } else if (state === 'result' && since > .4) { if (code === 'KeyR') restart(); if (code === 'Escape') menu(); } else if (state === 'menu' && screen === 'title') { const i = COURSES.findIndex(c => c.id === picked); if (code === 'ArrowDown' || code === 'ArrowUp') { const n = COURSES[(i + (code === 'ArrowDown' ? 1 : COURSES.length - 1)) % COURSES.length]; pick(n.id); $(`[data-id=${n.id}]`).focus(); } if (code === 'Enter' && document.activeElement === body) begin(picked); } },
+  pad(i) { sound.start(); if (state === 'intro') return enter(); if (state === 'play') { if (i === 3) restart(); if (i === 9) pause(); } else if (state === 'pause') { if (i === 9 || i === 0) resume(); if (i === 3) restart(); if (i === 1) menu(); } else if (state === 'result') { if (i === 3) restart(); if (i === 0) nextRoad(); if (i === 1) menu(); } else if (screen === 'title') { const n = COURSES.findIndex(c => c.id === picked); if (i === 12) pick(COURSES[(n + COURSES.length - 1) % COURSES.length].id); if (i === 13) pick(COURSES[(n + 1) % COURSES.length].id); if (i === 0 || i === 9) begin(picked); } } });
 input.touch($('#touch')); const touchy = matchMedia('(pointer: coarse)').matches; body.classList.toggle('touchy', touchy); if (touchy) input.kind = 'touch';
 let screen = 'title', from = 'title';
 const show = id => { screen = id; document.querySelectorAll('#ui section').forEach(s => s.classList.toggle('on', s.id === id)); if (id && !touchy && input.kind === 'key') $(`#${id} .main`)?.focus({ preventScroll: true }); };
@@ -33,6 +34,11 @@ function pause() { if (state !== 'play' || run.done) return; state = 'pause'; sh
 function resume() { state = 'play'; show(null); body.classList.add('play'); sound.hold(false); acc = 0; sound.start(); }
 function menu() { sound.hold(false); state = 'menu'; body.className = 'menu' + (touchy ? ' touchy' : ''); list(); show('title'); reset(); demo = makeDriver({ g: 8.5 }); }
 function pick(id) { picked = id; list(); if (state === 'menu') { load(id); reset(); demo = makeDriver({ g: 8.5 }); } }
+// ---- the opening picture ----
+let intro = null, leaving = false;
+function opening() { load('cedar'); state = 'intro'; body.className = 'intro' + (touchy ? ' touchy' : ''); intro = new Intro(course, view, $('#intro h1'), calm()); $('#enter').textContent = touchy ? 'Tap to start' : 'Press any key'; show('intro'); }
+function enter() { if (leaving) return; leaving = true; sound.play('spark'); sound.play('link'); body.classList.add('leaving'); const go = () => { leaving = false; load(picked); menu(); }; manual ? go() : setTimeout(go, 320); }
+$('#intro').addEventListener('click', () => { sound.start(); enter(); });
 const nextRoad = () => { const i = COURSES.indexOf(def); i + 1 < COURSES.length ? begin(COURSES[i + 1].id) : menu(); if (state === 'play') picked = def.id; };
 function list() { $('#courses').innerHTML = COURSES.map(c => { const b = save.best[c.id]; return `<button role="listitem" data-id="${c.id}" aria-pressed="${c.id === picked}"><i class="md md${b?.medal || 0}" title="${['No medal yet', 'Bronze', 'Silver', 'Gold'][b?.medal || 0]}"></i><span><strong>${c.name}</strong><small>${c.place}</small></span><span class="best">${b ? `${fmt(b.score)}<br><small>${b.lit} of ${b.of} lit</small>` : c.intro ? '<small>start here</small>' : ''}</span></button>`; }).join(''); }
 $('#courses').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; sound.start(); if (b.dataset.id === picked && input.kind !== 'key' && !touchy) return begin(picked); pick(b.dataset.id); });
@@ -90,13 +96,14 @@ function hud(dt) {
   text('#sc', fmt(run.score)); text('#time', clock(run.t)); text('#speed b', Math.round(run.car.speed * 3.6)); let n = 0; for (const v of run.lit) if (v) n++; text('#litn', String(n));
   if (dt === true) { keptT = msgT = 0; msg.textContent = ''; } else { if (msgT > 0 && (msgT -= dt) <= 0) msg.textContent = ''; keptT = Math.max(0, keptT - dt); }
   chainEl.classList.toggle('on', run.alive || keptT > 0); if (run.alive && !keptT) { text('#pot', fmt(run.pot)); $('#pot').textContent = fmt(run.pot); multEl.textContent = '×' + run.mult; if (msgT <= 0) { const h = run.heat; msg.textContent = !run.sliding ? 'Slide, or let it settle' : run.near > 1.25 ? 'Hugging the wall' : ''; } }
-  $('#flame').classList.toggle('on', run.alive); tf('#heat', `scaleX(${(run.alive ? run.heat : 0).toFixed(3)})`); tf('#flame svg', `scale(${(.7 + run.heat * .8).toFixed(2)})`); $('#breath').classList.toggle('on', run.alive && !run.sliding); tf('#breath i', `scaleX(${clamp(run.breath / 1.7, 0, 1).toFixed(2)})`);
+  $('#flame').classList.toggle('on', run.alive); tf('#heat', `scaleX(${(run.alive ? run.heat : 0).toFixed(3)})`); tf('#flame svg', `scale(${(.7 + run.heat * .8).toFixed(2)})`); $('#breath').classList.toggle('on', run.alive && !run.sliding); tf('#breath i', `scaleX(${clamp(run.breath / 2.2, 0, 1).toFixed(2)})`);
   if (dt === true || (mapT -= dt) < 0) { mapT = .12; drawMap(); }
 }
 
 // ---- loop ----
 function tick(dt) {
-  const playing = state === 'play', inp = playing ? (autopilot ? null : input.read(run.going || def.intro === undefined)) : null; let brake = false;
+  const held = input.read(); if (state === 'intro') { view.calm = calm(); intro.frame(dt); sound.music(0, true); return; }   // read every frame, so a gamepad works in the menus too
+  const playing = state === 'play', inp = playing && !autopilot ? held : null; let brake = false;
   if (state !== 'pause') { acc = Math.min(acc + dt, .12);
     while (acc >= DT) { acc -= DT; prev.x = run.car.x; prev.z = run.car.z; prev.h = run.car.h; const p = playing && !autopilot ? inp : drive(playing ? autopilot : demo, run, DT); brake = p.brake > .1; stepRun(run, p); if (playing && run.going && run.step % 12 === 0) rec.push(Math.round(run.car.x * 50), Math.round(run.car.z * 50), Math.round(run.car.h * 500)); }
     if (state === 'menu' && run.done && (since += dt) > 5) { reset(); demo = makeDriver({ g: 8.5 }); } if (state === 'result') since += dt; }
@@ -115,7 +122,7 @@ for (const k of ['sfx', 'music', 'assist', 'motion', 'gfx', 'ghost']) { const e 
 const gfx = () => { view.auto = save.set.gfx === 'auto'; view.setLevel(view.auto ? 2 : +save.set.gfx); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(); });
 
-gfx(); picked = COURSES.some(c => c.id === save.at) ? save.at : COURSES[0].id; load(picked); menu();
+gfx(); picked = COURSES.some(c => c.id === save.at) ? save.at : COURSES[0].id; opening();
 // Handles for the test scripts. `manual` stops the clock so a script can step it.
-window.LS = { view, sound, input, save, get run() { return run; }, get state() { return state; }, begin, restart, pause, resume, menu, pick, COURSES, tick, set manual(v) { manual = v; }, set auto(v) { autopilot = v ? makeDriver(v === true ? { g: 8.5 } : v) : null; }, go(sec, fps = 60) { for (let i = 0; i < sec * fps; i++) tick(1 / fps); }, ready: true };
+window.LS = { view, sound, input, save, get run() { return run; }, get state() { return state; }, begin, enter, get intro() { return intro; }, restart, pause, resume, menu, pick, COURSES, tick, set manual(v) { manual = v; }, set auto(v) { autopilot = v ? makeDriver(v === true ? { g: 8.5 } : v) : null; }, go(sec, fps = 60) { for (let i = 0; i < sec * fps; i++) tick(1 / fps); }, ready: true };
 requestAnimationFrame(t => { last = t; loop(t); });

@@ -30,6 +30,8 @@ There are five roads: a practice road that teaches you as you drive, then four t
 
 At the end the camera rises and shows the road you lit.
 
+![The opening picture: a wheel in the gutter of a mountain hairpin](docs/intro.jpg)
+
 ![Sliding past lit lanterns on Mirror Steps](docs/slide.jpg)
 
 ![The lit road from above](docs/finale.jpg)
@@ -65,7 +67,7 @@ On a laptop with Intel UHD Graphics at 1366×768, frames took 16.6 to 17.9 ms, w
 
 ## What is weak
 
-- It was tuned with scripted drivers, not a crowd of players. The medal scores may be too easy or too hard.
+- It was tuned with scripted drivers and one player, who found it a little hard, so it was made slightly easier. The medal scores may be too easy or too hard.
 - Touch and gamepad were tested with simulated input, not on a real phone or controller.
 - With the driving help off the car is hard to hold. The scripted driver finishes but blows the flame out often.
 - There is one car, and no traffic or rivals.

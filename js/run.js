@@ -5,13 +5,13 @@ const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 
 export const RULES = {
   minAngle: 0.2, minSpeed: 6.5,          // what counts as sliding
-  breath: 1.7,                           // seconds the flame lives without a slide
-  blow: 5,                             // metres a second into a wall that blows it out
-  need: [0, 0.42, 0.72],                 // flame needed for low, tall and sky lanterns
+  breath: 2.2,                           // seconds the flame lives without a slide
+  blow: 6,                             // metres a second into a wall that blows it out
+  need: [0, 0.38, 0.66],                 // flame needed for low, tall and sky lanterns
   maxMult: 8,
 };
 /** How far the flame reaches. A bigger flame lights lanterns further away. */
-export const reach = heat => 4.2 + 6.3 * heat;
+export const reach = heat => 4.7 + 6.3 * heat;
 
 export function makeRun(course, opts = {}) {
   const run = { course, car: makeCar(), assist: opts.assist ?? 1, events: [], onEvent: null, pos: {}, q: {}, lit: new Uint8Array(course.lanterns.length) };
@@ -82,7 +82,7 @@ export function stepRun(run, input) {
       car.u += (J * nf + Jt * tf) / K.mass; car.v += (J * nl + Jt * tl) / K.mass; car.r += (J * arm * .55 + Jt * armT * .4) / K.inertia;
       const hit = -vn; run.scrape = .12;
       if (hit > .5) { run.hits++; emit(run, 'hit', { hit, x: car.x + dx * s2 + dy * c2, z: car.z + dx * c2 - dy * s2, side: sd }); }
-      if (hit > RULES.blow) blowOut(run, 'wall'); else if (hit > 1 && run.alive) run.heat = Math.max(.05, run.heat - hit * .035);
+      if (hit > RULES.blow) blowOut(run, 'wall'); else if (hit > 1 && run.alive) run.heat = Math.max(.05, run.heat - hit * .025);
     }
   }
   run.scrape = Math.max(0, run.scrape - DT);
