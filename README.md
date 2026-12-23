@@ -4,7 +4,9 @@ A 3D drifting game for the browser, set at night.
 
 **You carry a flame that only burns while you slide.** Slide past dark lanterns to light them. Hit a wall hard or spin, and the flame blows out, along with every lantern and point you have not kept yet.
 
-![Sliding past lit lanterns on Mirror Steps](docs/slide.jpg)
+[![Lanternslide trailer: the flame lights as the car slides, and lanterns light as it passes](docs/trailer-preview.webp)](https://suryasreenivasan.github.io/#trailer-lanternslide)
+
+[▶ Watch the trailer with sound](https://suryasreenivasan.github.io/#trailer-lanternslide)
 
 ## How to play
 
@@ -27,6 +29,8 @@ A 3D drifting game for the browser, set at night.
 There are five roads: a practice road that teaches you as you drive, then four that get tighter. Each has three medals, and a ghost of your best run drives with you.
 
 At the end the camera rises and shows the road you lit.
+
+![Sliding past lit lanterns on Mirror Steps](docs/slide.jpg)
 
 ![The lit road from above](docs/finale.jpg)
 
@@ -54,6 +58,8 @@ Then open http://127.0.0.1:8860. Every path is relative, so it also works on Git
     python dev/test.py
 
 This drives the car with scripted drivers in headless Edge or Chrome. It checks that a slide holds steady, links left to right and recovers, that identical inputs give identical runs, and that every road can be finished. Then it plays the real page with key presses, touch and a pretend gamepad. `python dev/test.py quick` runs only the car and road checks. `python dev/bench.py` measures frame times.
+
+The trailer is made from real runs too: `python dev/trailer/film.py cues`, then `python dev/trailer/music.py`, then `python dev/trailer/film.py full` (needs ffmpeg, Pillow and numpy).
 
 On a laptop with Intel UHD Graphics at 1366×768, frames took 16.6 to 17.9 ms, which is about 60 a second. If a computer is slower, the game lowers its picture quality by itself.
 

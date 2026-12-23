@@ -1,4 +1,4 @@
-"""python dev/play.py : plays the real page with real key events: the lesson, restart, pause, settings, results, saving, ghost, and with "phone" as an argument: touch and gamepad."""
+"""python dev/play.py : plays the real page with real key events: the lesson, restart, pause, settings, results, saving, ghost, with "phone": touch and gamepad. With road names (harbour terrace ...): plays those roads to the end."""
 import json, sys, time
 from edge import Page
 bad = 0; sys.stdout.reconfigure(encoding="utf-8")
@@ -19,10 +19,18 @@ def desk():
         p.js("press('Escape',1);press('Escape',0);press('ArrowUp',0);LS.go(.5,30)"); ok("and carries on", p.js("LS.state==='play'") and p.js("LS.run.t") > before)
         p.js("""LS.restart();press('ArrowUp',1);press('ArrowRight',1);LS.go(3,30);window.sp0=LS.run.car.speed;press('ArrowRight',0);LS.go(9,30);press('ArrowUp',0)"""); ok("driving into the wall never leaves you stuck", p.js("LS.run.car.speed>3||LS.run.pos.s>60"), p.js("LS.run.pos.s|0"))
         p.js("LS.pause();document.querySelector('#pause [data-go]').click();const m=document.querySelector('#music');m.value=.2;m.dispatchEvent(new Event('input'));document.querySelector('#back').click();1"); ok("settings open from pause, save, and go back", p.js("document.querySelector('#pause').classList.contains('on')&&LS.save.set.music===.2"))
-        for c in p.js("LS.COURSES.map(c=>c.id)")[1:]:
+        saved(p, 1)
+
+def saved(p, n):
+    p.cmd("Page.reload"); time.sleep(1); p.wait("window.LS&&LS.ready", 40); ok("progress is still there after a reload", p.js("Object.keys(LS.save.best).length") == n)
+    ok("no console messages", not p.logs, "; ".join(p.logs)[:600])
+
+def roads(names):
+    with Page("index.html") as p:
+        p.wait("window.LS&&LS.ready", 40); p.js("LS.manual=true;LS.view.auto=false;LS.view.setLevel(0);1"); p.js(DRIVE)
+        for c in names:
             p.js(f"LS.begin('{c}');1"); n = p.js("playKeys(110).then(()=>[LS.state,LS.run.score,LS.run.medal,LS.run.time&&LS.run.time.toFixed(1)].join(' '))"); ok(f"{c}: played to the end on the keyboard", n.startswith("result"), n)
-        p.cmd("Page.reload"); time.sleep(1); p.wait("window.LS&&LS.ready", 40); ok("progress is still there after a reload", p.js("Object.keys(LS.save.best).length") == 5)
-        ok("no console messages", not p.logs, "; ".join(p.logs)[:600])
+        saved(p, len(names))
 
 def phone():
     with Page("index.html", (390, 844), mobile=True) as p:
@@ -37,5 +45,5 @@ def phone():
         p.js("""window.fake={connected:true,axes:[0,0],buttons:Array.from({length:17},()=>({value:0,pressed:false}))};navigator.getGamepads=()=>[fake];LS.begin('yard');fake.buttons[7]={value:1,pressed:true};LS.go(3,30);fake.axes[0]=-1;fake.buttons[0]={value:1,pressed:true};LS.go(.4,30);fake.buttons[0]={value:0,pressed:false};LS.go(.8,30)""")
         ok("gamepad: trigger, stick and A button drive and slide", p.js("LS.run.alive&&LS.run.car.beta<-.2"), p.js("LS.run.car.beta.toFixed(2)")); p.js("fake.buttons[3]={value:1,pressed:true};LS.tick(1/30)"); ok("gamepad: Y restarts", p.js("LS.run.t<.1"))
         ok("phone: no console messages", not p.logs, "; ".join(p.logs)[:600])
-(phone if "phone" in sys.argv else desk)()
+a = sys.argv[1:]; phone() if "phone" in a else roads(a) if a else desk()
 print("ALL PASS" if not bad else f"{bad} FAILED"); sys.exit(bool(bad))
