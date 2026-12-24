@@ -32,23 +32,21 @@ On the mountain roads you can drop an inside wheel into the gutter in a bend. It
 
 ## The cars
 
-You start in a rank E car. **Every road you finish opens the next one: D, C, B, A, then S.** Each rank has more power, a higher top speed and more grip, and sits lower and longer. In the garage you can switch between the cars you have opened and change the paint, pattern, wheels and wing on each.
+The road decides your car. The first five roads give you ranks E, D, C, B and A, one each, and the last five are all rank S. Each rank has more power, a higher top speed and more grip, and sits lower and longer. **Want it harder? Pick a worse car for any road** from the row under the list. You can never pick a better one.
+
+In the garage you can paint all six cars and change the pattern, wheels and wing on each.
 
 ## Rattlejaw
 
-A few seconds into every road, something starts following you: a dead saloon car on twelve legs, with its bonnet for a mouth. The mirror at the top shows it. It never falls far behind, so if you drive too slowly or stop, it catches you and the run is over. Sliding with the flame lit holds it back a little. On the practice road it only wakes near the end. Settings can turn it off, and calm motion removes the jump scare.
+A few seconds into every road, something starts following you: a dead saloon car on twelve legs, with its bonnet for a mouth. The mirror at the top shows it. It is quick, and it never falls far behind. Slow down or stop and it catches you. Sliding with the flame lit holds it back a little.
 
-![Rattlejaw, drawn in Blender](docs/rattlejaw.jpg)
+**Hit the walls three times and it comes straight for you.** The three marks under the mirror count the hits. Gentle brushes do not count. On the practice road it only wakes near the end.
 
-It was modelled, rigged and animated in Blender by [a script](dev/monster/rattlejaw.py). The game plays that same animation, and the film when it catches you is a Blender render.
+When it catches you it tears the roof off your car, lifts you out and eats you, there on the road. Settings can turn the chase off, and the Calm motion setting skips the scene. On a device set to reduce motion it plays with a steady camera.
 
-At the end the camera rises and shows the road you lit.
+![Rattlejaw lifting the driver out of the car](docs/rattlejaw.jpg)
 
-![The opening picture: a wheel in the gutter of a mountain hairpin](docs/intro.jpg)
-
-![Sliding past lit lanterns on Mirror Steps](docs/slide.jpg)
-
-![The lit road from above](docs/finale.jpg)
+It was modelled, rigged and animated in Blender by [a script](dev/monster/rattlejaw.py), and the game plays that same animation.
 
 ## How the drifting works
 
@@ -75,7 +73,7 @@ Then open http://127.0.0.1:8860. Every path is relative, so it also works on Git
 
 This drives the car with scripted drivers in headless Edge or Chrome. It checks that a slide holds steady, links left to right and recovers, that identical inputs give identical runs, and that every road can be finished. Then it plays the real page with key presses, touch and a pretend gamepad. `python dev/test.py quick` runs only the car and road checks. `python dev/bench.py` measures frame times.
 
-To rebuild Rattlejaw you need Blender 5: `blender -b -P dev/monster/rattlejaw.py -- export`. The top of that file lists the picture and film options.
+To rebuild Rattlejaw you need Blender 5: `blender -b -P dev/monster/rattlejaw.py -- export`. The top of that file lists the picture options.
 
 The trailer is made from real runs too: `python dev/trailer/film.py cues`, then `python dev/trailer/music.py`, then `python dev/trailer/film.py full` (needs ffmpeg, Pillow and numpy).
 
@@ -92,4 +90,4 @@ On a laptop with Intel UHD Graphics at 1366×768, frames took 16.6 to 17.9 ms, w
 
 ## Made with
 
-Everything you see and hear is made in code. The only model and film are Rattlejaw's, made in Blender from a script; there are no sound files. Drawing uses [three.js](https://threejs.org) r183 (MIT licence), kept in `vendor/`. The game's own code is under the [MIT licence](LICENSE).
+Everything you see and hear is made in code. The only model file is Rattlejaw's, made in Blender from a script; there are no sound files. Drawing uses [three.js](https://threejs.org) r183 (MIT licence), kept in `vendor/`. The game's own code is under the [MIT licence](LICENSE).

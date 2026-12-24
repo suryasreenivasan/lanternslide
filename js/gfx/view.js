@@ -36,7 +36,7 @@ export class View {
   }
   /** Rebuilds the car after a change in the garage. */
   setCar(look, rank) {
-    const old = this.car; this.car = makeCarModel(false, look, rank); this.scene.add(this.car.root); this.scene.remove(old.root);
+    const old = this.car; this.car = makeCarModel(false, look, rank); this.scene.add(this.car.root, this.car.roof); this.scene.remove(old.root); if (old.roof) { this.scene.remove(old.roof); old.roof.material.dispose(); }
     old.root.traverse(o => o.geometry?.dispose()); old.mat.dispose();
   }
   setBeast(b) { this.beast = b; this.scene.add(b.mesh); }
@@ -54,7 +54,7 @@ export class View {
     for (const m of [this.mDown, this.mBlur, this.mMir, this.mOut]) parts.push([this.q, this.qc, m === this.mOut || m === this.mMir ? null : this.a1, this.qs, m]);
     for (const [o, c, t, sc, m] of parts) { if (m) o.material = m; rd.setRenderTarget(t); warm.push(rd.compileAsync(o, c, sc)); await slice(); }
     await Promise.all(warm);
-    if (this.beast) this.beast.mesh.visible = true;
+    if (this.beast) this.beast.mesh.visible = true; this.car.roof.visible = true;
     // draw each thing once by itself, so the first real picture has nothing left to set up
     this.scene.traverse(o => { if (o.material && o.visible) { hid.push(o); o.visible = false; } }); let k = 0;
     for (const o of hid) { const f = o.frustumCulled; o.visible = true; o.frustumCulled = false; rd.setRenderTarget(this.rt); rd.render(this.scene, this.cam); o.visible = false; o.frustumCulled = f; tell(.7 + .25 * ++k / hid.length); await slice(); }
@@ -105,6 +105,9 @@ export class View {
     if (o.ghost) { this.ghost.root.visible = true; this.ghost.root.position.set(o.ghost.x, o.ghost.y, o.ghost.z); this.ghost.root.rotation.set(-Math.atan(run.course.g[P.i]), o.ghost.h, 0, 'YXZ'); const dd = Math.hypot(o.ghost.x - X, o.ghost.z - Z); this.ghost.mat.uniforms.uA.value = .5 * smooth(1.5, 7, dd); } else this.ghost.root.visible = false;
     // the thing behind
     const Bq = o.beast; if (this.beast) { this.beast.mesh.visible = false; if (Bq) this.beast.set(Bq.clip || 'run', Bq.at, Bq.x, Bq.y, Bq.z, Bq.h, Bq.slope, Bq.near); }
+    // caught: the car's own roof comes off and follows the claws, and the light comes out of its throat
+    const eat = Bq?.clip === 'eat', torn = eat && Bq.at * (this.beast.info.camera.length - 1) >= this.beast.info.cue.rip; this.car.uniforms.uRip.value = torn ? 1 : 0; this.car.roof.visible = torn;
+    if (eat) { const m = this.beast.mesh, M = this.m4 ??= new THREE.Matrix4(), v = this.v3 ??= new V3(); m.updateMatrixWorld(); if (torn) { this.car.roof.matrix.multiplyMatrices(m.matrixWorld, this.beast.bone(this.beast.info.bone.roof, M)); this.car.roof.matrixWorldNeedsUpdate = true; } v.set(0, .55, 1.9).applyMatrix4(this.beast.bone(0, M)).applyMatrix4(m.matrixWorld); U.uFlame.value.set(v.x, v.y, v.z, calm ? .9 : 1 + .12 * Math.sin(t * 23)); }
     this.world.update(this.rd, run.lit, dt, t, run.gate, run.done, calm);
     this.camera(run, X, ry, Z, Hh, dt, o); this.smoke.update(dt, this.cam.position); this.sparks.update(dt);
 

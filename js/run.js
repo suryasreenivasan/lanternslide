@@ -9,7 +9,8 @@ export const RULES = {
   blow: 6,                             // metres a second into a wall that blows it out
   need: [0, 0.38, 0.66],                 // flame needed for low, tall and sky lanterns
   maxMult: 8,
-  wake: 5, catch: 3.4, lost: 54,         // the chase: seconds before it wakes, metres at which it has you, and the furthest it ever falls behind
+  wake: 4, catch: 3.4, lost: 46,         // the chase: seconds before it wakes, metres at which it has you, and the furthest it ever falls behind
+  bump: 1.6, walls: 3, pounce: 48,       // a hit this hard counts (brushing past does not), this many and it comes for you, at this speed
 };
 /** How far the flame reaches. A bigger flame lights lanterns further away. */
 export const reach = heat => 4.7 + 6.3 * heat;
@@ -23,7 +24,7 @@ export function resetRun(run) {
   placeCar(run.car, c.x[s], c.z[s], c.h[s]);
   run.lit.fill(0);                       // 0 dark, 1 lit but not kept, 2 kept
   Object.assign(run, { t: 0, step: 0, going: false, done: false, idx: s, far: s, next: 0, gate: 0, heat: 0, breath: 0, alive: false, sliding: false, side: 0, sideT: 0, slideT: 0,
-    mult: 1, links: 0, chainLit: 0, pot: 0, score: 0, bestChain: 0, bestMult: 1, bestAngle: 0, chainT: 0, bestChainT: 0, lost: 0, blown: 0, hook: 0, hookT: 0, beast: null, caught: false, gap: 9, gapSide: 0, scrape: 0, hits: 0, wrongT: 0, stuck: 0 });
+    mult: 1, links: 0, chainLit: 0, pot: 0, score: 0, bestChain: 0, bestMult: 1, bestAngle: 0, chainT: 0, bestChainT: 0, lost: 0, blown: 0, hook: 0, hookT: 0, beast: null, caught: false, gap: 9, gapSide: 0, scrape: 0, hits: 0, walls: 0, wallT: 0, pounce: false, wrongT: 0, stuck: 0 });
   locate(c, run.car.x, run.car.z, s, run.pos, 12);
 }
 const emit = (run, type, data) => { if (run.onEvent) run.onEvent(type, data || {}); };
@@ -87,10 +88,12 @@ export function stepRun(run, input) {
       car.u += (J * nf + Jt * tf) / K.mass; car.v += (J * nl + Jt * tl) / K.mass; car.r += (J * arm * .55 + Jt * armT * .4) / K.inertia;
       const hit = -vn; run.scrape = .12;
       if (hit > .5) { run.hits++; emit(run, 'hit', { hit, x: car.x + dx * s2 + dy * c2, z: car.z + dx * c2 - dy * s2, side: sd }); }
+      if (hit > RULES.bump && run.wallT <= 0 && run.hunt && c.def.pace && run.going && !run.done && !run.pounce && (run.beast || !c.def.wakes)) { run.walls++; run.pounce = run.walls >= RULES.walls; emit(run, 'wall', { n: run.walls, left: RULES.walls - run.walls }); }
+      if (hit > .5) run.wallT = .8;
       if (hit > RULES.blow) blowOut(run, 'wall'); else if (hit > 1 && run.alive) run.heat = Math.max(.05, run.heat - hit * .025);
     }
   }
-  run.scrape = Math.max(0, run.scrape - DT);
+  run.scrape = Math.max(0, run.scrape - DT); run.wallT = Math.max(0, run.wallT - DT);
 
   if (run.done || !run.going) { run.sliding = false; return; }
   rules(run); chase(run); if (run.done) return;
@@ -99,12 +102,12 @@ export function stepRun(run, input) {
   if (run.stuck > 1.6) { run.stuck = 0; rescue(run); emit(run, 'rescue'); }
 }
 
-/** Rattlejaw follows the road at a set pace. It never quite loses you and it closes on anyone slow. The flame bothers it: while you slide it holds back. */
+/** Rattlejaw follows the road at a set pace. It never quite loses you and it closes on anyone slow. The flame bothers it: while you slide it holds back. Hit the walls too often and it stops playing. */
 function chase(run) {
   const c = run.course, pace = c.def.pace; if (!pace || !run.hunt || run.done) return;
-  if (!run.beast) { if (c.def.wakes ? run.pos.s < c.def.wakes : run.t < RULES.wake) return; run.beast = { s: run.pos.s - 48, v: 0, d: 0, gap: 48, near: 48, walked: 0 }; emit(run, 'wake'); }
-  const b = run.beast, gap = run.pos.s - b.s, want = pace * (gap > 40 ? 1.45 : gap > 22 ? 1.12 : gap > 11 ? 1 : .86) * (run.alive && run.sliding ? .85 : 1);
-  b.v += (want - b.v) * Math.min(1, DT * 1.6); const go = Math.max(b.v * DT, gap - RULES.lost); b.s += go; b.walked += b.v * DT; b.gap = run.pos.s - b.s; b.near = Math.min(b.near, b.gap);
+  if (!run.beast) { if (!run.pounce && (c.def.wakes ? run.pos.s < c.def.wakes : run.t < RULES.wake)) return; run.beast = { s: run.pos.s - 44, v: 0, d: 0, gap: 44, near: 44, walked: 0 }; emit(run, 'wake'); }
+  const b = run.beast, gap = run.pos.s - b.s, want = run.pounce ? RULES.pounce : pace * (gap > 32 ? 1.5 : gap > 18 ? 1.15 : gap > 9 ? 1 : .86) * (run.alive && run.sliding ? .87 : 1);
+  b.v += (want - b.v) * Math.min(1, DT * (run.pounce ? 5 : 1.6)); const go = Math.max(b.v * DT, gap - RULES.lost); b.s += go; b.walked += b.v * DT; b.gap = run.pos.s - b.s; b.near = Math.min(b.near, b.gap);
   b.d += (run.pos.d * Math.max(0, 1 - b.gap / 30) - b.d) * DT * 1.5;
   if (b.gap < RULES.catch) { if (run.alive) blowOut(run, 'caught'); run.caught = run.done = true; run.time = run.t; run.litCount = 0; for (const v of run.lit) if (v === 2) run.litCount++; run.medal = 0; run.score = Math.round(run.score); emit(run, 'caught'); }
 }

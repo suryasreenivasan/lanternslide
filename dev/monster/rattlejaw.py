@@ -1,8 +1,7 @@
 """Rattlejaw: a dead saloon car on twelve legs. Modelled, rigged and animated here, in Blender.
 
   blender -b -P dev/monster/rattlejaw.py -- export     writes assets/rattlejaw.bin for the game (mesh + baked animation)
-  blender -b -P dev/monster/rattlejaw.py -- still 9    draws one frame of the run to dev/out/rj-run9.png  (or: still-kill N)
-  blender -b -P dev/monster/rattlejaw.py -- kill 1 40  draws the frames of the catch to dev/out/kill/
+  blender -b -P dev/monster/rattlejaw.py -- still 9    draws one frame of the run to dev/out/rj-run9.png  (or: still-eat N)
   add "save" to keep a .blend you can open
 
 Everything is written as (x left, f forward, u up) and turned into Blender's axes by B()."""
@@ -94,12 +93,29 @@ def leg_parts(tag, n):
 Body, Up, Lo = body.make(), up.make(), lo.make(); legs = [(sd, i, *leg_parts(f"{'L' if sd > 0 else 'R'}{i}", i)) for sd in (1, -1) for i in range(6)]
 parts = [Body, Up, Lo] + [q for l in legs for q in l[2:]]
 
+# ---- only for the catch: the driver, the open cockpit, and "roof", an empty piece that carries the car's own roof in the game ----
+SUIT, TROUSER, HELMET, SKIN, SHOE = (.80, .26, .06), (.07, .09, .16), (.86, .80, .66), (.62, .38, .25), (.75, .75, .72)
+def limb(name, l, r0, r1, c, tip=None):
+    p = Part(name); p.tube((0, 0, 0), (0, 0, -l), r0, r1, c, DULL, 6)
+    if tip: p.ball((0, .05 if tip == SHOE else 0, -l), .085, tip, DULL, 6)
+    return p.make()
+tor = Part("torso"); tor.loft([[(x * a, y * b, u) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for u, a, b in ((-.02, .15, .11), (.22, .17, .12), (.46, .23, .13), (.56, .12, .09))], SUIT); tor.box((0, .125, .3), (.07, .02, .42), HELMET); Torso = tor.make()
+hd = Part("head"); hd.ball((0, 0, .15), .18, HELMET, METAL, 9); hd.box((0, .13, .15), (.24, .12, .11), (.02, .02, .03), METAL); hd.box((0, 0, .335), (.07, .3, .03), SUIT); Head = hd.make()
+arms = [(sd, limb(f"arm{sd}", .29, .068, .055, SUIT), limb(f"fore{sd}", .27, .055, .045, SUIT, SKIN)) for sd in (1, -1)]; shanks = [(sd, limb(f"leg{sd}", .42, .095, .07, TROUSER), limb(f"foot{sd}", .42, .07, .055, TROUSER, SHOE)) for sd in (1, -1)]
+pit = Part("pit"); pit.poly([(-.70, .62, .905), (.70, .62, .905), (.72, -1.18, .905), (-.72, -1.18, .905)], (.012, .012, .018))
+for s in (1, -1): pit.box((.33 * s, -.62, 1.0), (.42, .12, .34), (.10, .11, .15)); pit.box((.33 * s, -.62, 1.21), (.22, .1, .12), (.10, .11, .15))
+for i in range(12):
+    a = i / 12 * math.tau; pit.tube((.33 + .15 * math.cos(a), .28, 1.0 + .13 * math.sin(a)), (.33 + .15 * math.cos(a + .53), .28, 1.0 + .13 * math.sin(a + .53)), .018, .018, (.05, .05, .06), DULL, 4)
+for x, f in ((-.72, .6), (.72, .6), (-.74, -.4), (.74, -.4), (-.72, -1.1), (.72, -1.1)): pit.tube((x, f, .86), (x * .93, f - .06, 1.06), .05, .008, STEEL, METAL, 4)      # torn pillars
+Pit = pit.make(); Roof = bpy.data.objects.new("roof", bpy.data.meshes.new("roof")); scene.collection.objects.link(Roof); Roof.rotation_mode = "QUATERNION"
+person = [Torso, Head] + [q for a in arms + shanks for q in a[1:]]; extras = person + [Pit, Roof]; parts += extras
+
 # ---- animation: written into real Blender keyframes, one action per clip ----
 def aim(p, q, up_=Vector((0, 0, 1))):            # matrix whose +f axis runs from p to q (game axes)
     f = (q - p).normalized(); x = f.cross(up_).normalized() * -1; u = f.cross(x); x = u.cross(f); return p, f, u
 def to_blender(p, f, u):
     P, F, Uu = B(*p), B(*f), B(*u); y = -F; x = y.cross(Uu); m = Matrix((x, y, Uu)).transposed().to_4x4(); m.translation = P; return m
-def pose(frame, at, rot, jaw, feet):
+def pose(frame, at, rot, jaw, feet, more={}):
     """at: body place, rot: pitch, roll, yaw. jaw: how open, 0 to 1. feet(side, i) gives a foot place."""
     M = Matrix.Translation(B(*at)) @ Euler((rot[0], rot[1], rot[2])).to_matrix().to_4x4(); mats = {Body: M}
     mats[Up] = M @ Matrix.Translation(B(0, .95, .92)) @ Matrix.Rotation(-(.08 + .50 * jaw), 4, "X"); mats[Lo] = M @ Matrix.Translation(B(0, .95, .14)) @ Matrix.Rotation(.06 + .55 * jaw, 4, "X")
@@ -107,8 +123,10 @@ def pose(frame, at, rot, jaw, feet):
         h = M @ B(.98 * sd, HIPS[i], .34); hip = Vector((h.x, -h.y, h.z)); foot = Vector(feet(sd, i)); d = foot - hip; r = min(max(d.length, .9), L1 + L2 - .02); foot = hip + d.normalized() * r; d = foot - hip
         a = (L1 * L1 + r * r - L2 * L2) / (2 * r); hgt = math.sqrt(max(0, L1 * L1 - a * a)); n = d.normalized(); pole = Vector((sd * .5, 0, 1)); pole = (pole - n * pole.dot(n)).normalized(); knee = hip + n * a + pole * hgt
         side_ = Vector((0, 1, 0)); mats[t] = to_blender(*aim(hip, knee, pole)); mats[s] = to_blender(*aim(knee, foot, pole))
+    mats.update(more)
+    for ob in extras: ob.scale = more[ob].to_scale() if ob in more else (0, 0, 0); ob.keyframe_insert("scale", frame=frame)
     for ob, m in mats.items():
-        ob.matrix_world = m; loc, q, _ = m.decompose()
+        loc, q, _ = m.decompose()
         if ob.get("q"): q0 = Vector(ob["q"]); q = -q if q0.dot(Vector(q)) < 0 else q
         ob["q"] = list(q); ob.location = loc; ob.rotation_quaternion = q; ob.keyframe_insert("location", frame=frame); ob.keyframe_insert("rotation_quaternion", frame=frame)
 sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(min(1, max(0, (x - a) / (b - a))))
@@ -120,14 +138,47 @@ def run_pose(k):
         if ph < .5: return (x, f0 + STRIDE * (.5 - ph * 2), 0)
         q = (ph - .5) * 2; return (x + sd * .25 * math.sin(math.pi * q), f0 + STRIDE * (sm(0, 1, q) - .5), .95 * math.sin(math.pi * q))
     pose(k, (.07 * math.sin(w), 0, 1.30 + .10 * math.sin(2 * w)), (-.05 + .045 * math.sin(2 * w + 1), .05 * math.sin(w), .05 * math.sin(w + 1)), .20 + .13 * math.sin(2 * w) + .06 * math.sin(6 * w), foot)
-KILL = 40
-def kill_pose(k):
-    t = k / KILL; rear, leap = sm(.05, .38, t) * (1 - sm(.5, .72, t)), sm(.46, .8, t); shake = math.sin(k * 2.4) * .04 * sm(.1, .4, t)
+# ---- the catch. Measured from the middle of the player's car, +f the way it points: lands on the boot, tears the roof off, lifts the driver out, eats them, then goes for the camera ----
+EAT, CUE = 116, dict(slam=15, rip=31, grab=45, throw=78, bite=88, chew=94, gulp=99, lunge=103, end=112)
+def keys(k, *ks):
+    """Smooth travel through (frame, value) pairs; values are numbers or tuples."""
+    if k <= ks[0][0]: return ks[0][1]
+    for (a, p), (b, q) in zip(ks, ks[1:]):
+        if k <= b: e = sm(a, b, k); return tuple(x + (y - x) * e for x, y in zip(p, q)) if isinstance(p, tuple) else p + (q - p) * e
+    return ks[-1][1]
+def eat_pose(k):
+    C = CUE; shake = math.sin(k * 2.3) * .035; rip = sm(24, C["rip"], k)
+    f = keys(k, (0, -12.0), (C["slam"], -4.3), (26, -4.1), (33, -4.7), (44, -4.2), (62, -4.6), (76, -4.6), (87, -4.2), (99, -4.5), (103, -4.8), (110, .5), (EAT, .7)); u = keys(k, (0, 1.4), (8, 3.0), (C["slam"], 1.95), (26, 1.95), (33, 2.35), (44, 2.05), (62, 2.35), (76, 2.4), (87, 2.15), (103, 2.3), (110, 1.45), (EAT, 1.35))
+    pitch = keys(k, (0, .0), (8, -.22), (C["slam"], .16), (26, .18), (33, -.10), (44, .16), (62, .06), (78, .02), (84, -.16), (88, .10), (92, -.02), (95, .08), (103, -.14), (110, .02)); roll = shake * (1 if k > 15 else 0) + .10 * math.sin(k * .16) * sm(48, 60, k) * (1 - sm(100, 106, k))
+    jaw = keys(k, (0, .35), (8, .75), (C["slam"], .25), (30, .15), (34, .55), (44, .25), (62, .35), (72, .8), (84, 1.05), (C["bite"], -.40), (91, .30), (C["chew"], -.38), (97, .16), (C["gulp"], -.40), (103, .25), (109, 1.15), (C["end"], 1.05), (EAT, -.3))
+    M = Matrix.Translation(B(.0, f, u)) @ Euler((pitch, roll, 0)).to_matrix().to_4x4(); inmouth = lambda d, h=.42: (lambda p: Vector((p.x, -p.y, p.z)))(M @ B(0, d, h))
+    # the driver: seated, dragged up by the chest, held out, thrown in head first
+    chest = Vector(keys(k, (C["grab"], (.33, -.42, 1.12)), (50, (.30, -.40, 1.5)), (63, (.10, .15, 2.75)), (C["throw"], (.05, .2, 2.75)), (82, (0, .1, 3.35)))); tip = -1.45 * sm(79, 86, k); mouth = inmouth(keys(k, (86, 2.35), (91, 2.25), (C["gulp"], 1.15))); chest = chest.lerp(mouth, sm(81, 87, k))
+    more, kick = {}, sm(C["rip"], 50, k)
+    if C["rip"] <= k:
+        more[Pit] = Matrix.Identity(4); e = k - C["rip"]; lift = keys(k, (C["rip"], (0, -.4, 1.05)), (36, (.1, -1.0, 2.7)), (41, (1.6, -1.6, 3.3)), (50, (6.5, -4.0, .5)), (56, (8.6, -5, .4))); tumble = min(e, 19)
+        more[Roof] = Matrix.Translation(B(*lift)) @ Euler((-.10 * tumble, .24 * tumble, .08 * tumble)).to_matrix().to_4x4() @ Matrix.Translation(B(0, .4, -1.05))
+        if k < C["gulp"]:
+            sway = .28 * math.sin(k * .33) * sm(50, 60, k) * (1 - sm(78, 84, k)); D = Matrix.Translation(B(*chest)) @ Euler((tip + .22 * sm(50, 60, k) * (1 - sm(78, 82, k)), sway, .25 * math.sin(k * .21) * kick)).to_matrix().to_4x4() @ Matrix.Scale(1.18, 4) @ Matrix.Translation(B(0, 0, -.36)); T = lambda x, a, z: Matrix.Translation(B(x, a, z)); X = lambda a: Matrix.Rotation(a, 4, "X"); Y = lambda a: Matrix.Rotation(a, 4, "Y")
+            more[Torso] = D; more[Head] = D @ T(0, 0, .55) @ X(-.45 * sm(31, 38, k) * (1 - sm(80, 86, k)) + .12 * math.sin(k * .9) * kick) @ Matrix.Rotation(.4 * math.sin(k * .55) * kick, 4, "Z")
+            for n, (sd, a, b) in enumerate(arms):
+                up_ = keys(k, (31, 1.1), (37, 2.5), (48, 2.7), (80, 2.4), (88, .4)); S = D @ T(.22 * sd, 0, .49) @ X(-(up_ + .5 * math.sin(k * .85 + n * 2.1) * kick)) @ Y(sd * (-.35 - .25 * math.sin(k * .6 + n))); more[a] = S; more[b] = S @ T(0, 0, -.28) @ X(-.7 - .5 * math.sin(k * 1.1 + n * 1.7) * kick)
+            for n, (sd, a, b) in enumerate(shanks):
+                fold = 1 - sm(C["grab"] + 2, 56, k); S = D @ T(.09 * sd, 0, .0) @ X(-(1.5 * fold + (.25 + .75 * math.sin(k * .8 + n * math.pi)) * (1 - fold))) @ Y(-sd * .12); more[a] = S; more[b] = S @ T(0, 0, -.42) @ X((.9 * fold + (.75 + .6 * math.sin(k * .8 + n * math.pi - 1)) * (1 - fold)))
     def foot(sd, i):
-        f0 = HIPS[i] * 1.55 + .3; x = sd * (2.5 + .3 * math.sin(i * 1.9)); p = Vector((x, f0 + leap * 2.6, 0)); front = max(0, 1 - i / 2.6)
-        high = Vector((sd * (1.6 + .5 * i), 2.6 + .3 * math.sin(k * .9 + i), 3.9 - i * .7 + .25 * math.sin(k * 1.3 + i * 2 + sd))); grab = Vector((sd * (1.15 + .5 * i), 5.6 - i * .6, .8 + .3 * i))
-        return p.lerp(high, front * rear).lerp(grab, front * leap)
-    pose(k, (shake, leap * 2.5 - rear * .5, 1.35 + rear * .55 - leap * .15), (-.12 * rear + .06 * leap, shake, shake * .6), max(0, .15 + .3 * sm(.1, .42, t) + .6 * sm(.46, .74, t) - 1.1 * sm(.88, .99, t) + .06 * math.sin(k * 3)), foot)
+        go = sm(103, 110, k); base = keys(k, (0, -12.0), (C["slam"], -4.3)) + go * 5; f0 = HIPS[i] * 1.5 + .2; hop = math.sin(math.pi * min(1, k / C["slam"])) * (1.5 - .1 * i) + math.sin(math.pi * go) * .7
+        p = Vector((sd * (2.35 + .3 * math.sin(i * 1.9)), base + f0, max(0, hop)))
+        if i == 1: p = p.lerp(Vector((sd * 1.95, -1.0 + go * 3, math.sin(math.pi * go))), sm(9, C["slam"], k))
+        if i: return p
+        # the two front legs do the work
+        grip = Vector((sd * .66, -.35, 1.18)); held = chest + Vector((sd * .24, -.02, .06)); high = Vector((sd * 2.1, -.6, 4.3)); claw = Vector((sd * 1.5, 3.3, 1.2 + .5 * (sd > 0)))
+        q = p.lerp(high, sm(3, 11, k)).lerp(grip, sm(11, C["slam"], k)); up_ = Vector(keys(k, (C["rip"] - 7, (0, 0, 0)), (C["rip"], (sd * .1, -.1, .25)), (36, (sd * .25, -.6, 1.6)), (40, (sd * .9, -.5, 1.9))))
+        q = (q + up_).lerp(held, sm(40, C["grab"], k)); q = q.lerp(high + Vector((0, 1.4, -.4)), sm(82, 87, k)); return q.lerp(claw, sm(103, 109, k))
+    pose(k, (0, f, u), (pitch, roll, 0), jaw, foot, more)
+def eat_camera(k):
+    """eye, what it looks at, and the lens. x is mirrored in the game, so the camera stays on the open side of the road."""
+    eye = keys(k, (0, (2.9, 5.6, 1.0)), (15, (2.7, 5.2, 1.05)), (31, (2.4, 4.7, 1.3)), (50, (1.9, 4.0, 1.75)), (76, (1.35, 3.5, 1.95)), (88, (1.15, 2.3, 2.3)), (100, (.9, 2.6, 2.2)), (110, (.3, 4.1, 1.75))); aim_ = keys(k, (0, (0, -3.5, 1.7)), (15, (0, -1.2, 1.7)), (31, (0, -1, 1.75)), (50, (0, -.7, 2.15)), (64, (0, -.9, 2.6)), (88, (0, -2.0, 2.65)), (104, (0, -2, 2.4)), (110, (0, 0, 1.8)))
+    return [round(q, 3) for q in (*eye, *aim_, keys(k, (0, 50), (31, 48), (64, 46), (88, 42), (100, 46), (110, 64)))]
 def clip(fn, n):
     for ob in parts:
         ob.animation_data_clear()
@@ -144,17 +195,19 @@ def bake(n):
 def export():
     pos, col, bone, clips = [], [], [], []
     for b, ob in enumerate(parts):
-        me = ob.data; me.calc_loop_triangles(); kind = me.attributes["kind"].data; ca = me.color_attributes["Col"].data
+        me = ob.data
+        if not len(me.polygons): continue
+        me.calc_loop_triangles(); kind = me.attributes["kind"].data; ca = me.color_attributes["Col"].data
         for t in me.loop_triangles:
             for l in t.loops: v = me.vertices[me.loops[l].vertex_index].co; pos += [round(q * 2000) for q in (v.x, v.z, -v.y)]; col += [min(255, max(0, round(q ** .4545 * 255))) for q in ca[l].color[:3]] + [kind[t.polygon_index].value]; bone.append(b)
     data = b""
-    for name, fn, n in (("run", run_pose, RUN), ("kill", kill_pose, KILL)): clip(fn, n); m = bake(n + 1); clips.append(dict(name=name, frames=n + 1)); data += struct.pack(f"<{len(m)}f", *m)
-    head = json.dumps(dict(verts=len(bone), bones=len(parts), stride=2 * STRIDE, clips=clips)).encode(); head += b" " * (-len(head) % 4)
+    for name, fn, n in (("run", run_pose, RUN), ("eat", eat_pose, EAT)): clip(fn, n); m = bake(n + 1); clips.append(dict(name=name, frames=n + 1)); data += struct.pack(f"<{len(m)}f", *m)
+    head = json.dumps(dict(verts=len(bone), bones=len(parts), stride=2 * STRIDE, clips=clips, bone={"pit": parts.index(Pit), "roof": parts.index(Roof)}, cue=CUE, camera=[eat_camera(k) for k in range(EAT + 1)])).encode(); head += b" " * (-len(head) % 4)
     with open(os.path.join(ROOT, "assets", "rattlejaw.bin"), "wb") as f: f.write(struct.pack("<I", len(head)) + head + data + struct.pack(f"<{len(pos)}h", *pos) + bytes(-len(pos) * 2 % 4) + bytes(col) + bytes(bone))
     print("EXPORT", len(bone) // 3, "triangles,", len(parts), "moving parts,", os.path.getsize(os.path.join(ROOT, "assets", "rattlejaw.bin")) // 1024, "kB")
 
 # ---- lights, fog and camera for pictures ----
-def stage(kill):
+def stage(eat):
     mat = bpy.data.materials.new("wreck"); mat.use_nodes = True; nt = mat.node_tree; N, Lk = nt.nodes, nt.links; N.clear(); o = N.new("ShaderNodeOutputMaterial"); p = N.new("ShaderNodeBsdfPrincipled"); c = N.new("ShaderNodeAttribute"); c.attribute_name = "Col"; k = N.new("ShaderNodeAttribute"); k.attribute_name = "kind"
     nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 9; nz.inputs["Detail"].default_value = 6; mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs[0].default_value = .75; rp = N.new("ShaderNodeValToRGB"); rp.color_ramp.elements[0].position = .35; rp.color_ramp.elements[1].position = .62; rp.color_ramp.elements[0].color = (.18, .1, .07, 1); rp.color_ramp.elements[1].color = (1, 1, 1, 1)
     Lk.new(nz.outputs[0], rp.inputs[0]); Lk.new(c.outputs["Color"], mx.inputs[6]); Lk.new(rp.outputs[0], mx.inputs[7]); Lk.new(mx.outputs[2], p.inputs["Base Color"]); p.inputs["Roughness"].default_value = .55; p.inputs["Metallic"].default_value = .25
@@ -169,14 +222,10 @@ def stage(kill):
     light("AREA", (-5, -4, 7), 210, (.40, .58, 1), 3, (0, 0, 1.6)); light("AREA", (5, -6, 4), 420, (.42, .55, 1), 3, (0, 0, 1.8)); light("AREA", (0, 8.5, .5), 120, (1, .20, .08), 1.2, (0, 2, 2.2)); light("AREA", (2.2, 7.5, 3.2), 55, (1, .78, .55), .6, (0, 1.5, 2.2))
     g = bpy.data.meshes.new("road"); g.from_pydata([(-40, -40, 0), (40, -40, 0), (40, 40, 0), (-40, 40, 0)], [], [(0, 1, 2, 3)]); go = bpy.data.objects.new("road", g); scene.collection.objects.link(go); gm = bpy.data.materials.new("road"); gm.use_nodes = True; b = gm.node_tree.nodes["Principled BSDF"]; b.inputs["Base Color"].default_value = (.018, .02, .03, 1); b.inputs["Roughness"].default_value = .8; g.materials.append(gm)
     w = bpy.data.worlds.new("night"); scene.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs[0].default_value = (.0025, .004, .010, 1); w.node_tree.nodes["Background"].inputs[1].default_value = 1
-    cam = bpy.data.cameras.new("cam"); co = bpy.data.objects.new("cam", cam); scene.collection.objects.link(co); scene.camera = co; at, to, cam.lens = ((.35, 7.2, 1.15), (0, 0, 2.0), 22) if kill else ((4.6, 7.2, 1.7), (0, -.2, 1.35), 32); co.location = B(*at); co.rotation_euler = (B(*to) - B(*at)).to_track_quat("-Z", "Y").to_euler()
-    if kill:
-        r0 = co.rotation_euler.copy()
-        for k in range(KILL + 1): a = .022 * sm(.1, .5, k / KILL); co.rotation_euler = (r0[0] + a * math.sin(k * 2.1), r0[1], r0[2] + a * math.sin(k * 1.7 + 1)); co.keyframe_insert("rotation_euler", frame=k)
+    cam = bpy.data.cameras.new("cam"); co = bpy.data.objects.new("cam", cam); scene.collection.objects.link(co); scene.camera = co; at, to, cam.lens = ((2.4, 4.7, 1.5), (0, -.8, 2.2), 26) if eat else ((4.6, 7.2, 1.7), (0, -.2, 1.35), 32); co.location = B(*at); co.rotation_euler = (B(*to) - B(*at)).to_track_quat("-Z", "Y").to_euler()
     R = scene.render; R.engine = next(e for e in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT") if e in [q.identifier for q in R.bl_rna.properties["engine"].enum_items]); R.resolution_x, R.resolution_y, R.resolution_percentage = 768, 432, 100; scene.eevee.taa_render_samples = 12; scene.view_settings.view_transform = "AgX"; scene.view_settings.exposure = .4
 if args[0] == "export": export()
 else:
-    kill = "kill" in args[0]; clip(*((kill_pose, KILL) if kill else (run_pose, RUN))); stage(kill)
+    eat = "eat" in args[0]; clip(*((eat_pose, EAT) if eat else (run_pose, RUN))); stage(eat)
     if "save" in args: bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "rattlejaw.blend"))
-    frames = range(int(args[1]), int(args[2]) + 1) if args[0] == "kill" else [int(q) for q in args[1:] if q.isdigit()]
-    for k in frames: scene.frame_set(k); scene.render.image_settings.file_format = "PNG"; scene.render.filepath = os.path.join(OUT, "kill", f"{k:03d}.png") if args[0] == "kill" else os.path.join(OUT, f"rj-{'kill' if kill else 'run'}{k}.png"); bpy.ops.render.render(write_still=True)
+    for k in [int(q) for q in args[1:] if q.isdigit()]: scene.frame_set(k); scene.render.image_settings.file_format = "PNG"; scene.render.filepath = os.path.join(OUT, f"rj-{'eat' if eat else 'run'}{k}.png"); bpy.ops.render.render(write_still=True)

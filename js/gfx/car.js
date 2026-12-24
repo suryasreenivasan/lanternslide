@@ -4,6 +4,11 @@ import { THREE, Mesher, lit, col, U } from './kit.js';
 import { PAINTS, TRIMS, RIMCOLS, CARS } from '../garage.js';
 const DARK = col(0x161a2a), GLASS = col(0x1a2b47), GREY = col(0x59627a), LAMP = col(0xeaf3ff), TAIL = col(0xff2a18);
 // aMat: 0 dull, 1 paint, 2 glass, 3 headlamp, 4 tail lamp
+const paint = uniforms => lit({ attr: 'attribute float aMat;', varying: 'varying float vM; varying vec3 vL;', vert: 'vM=aMat; vL=position;', uniforms, pre: 'uniform float uBrake,uRip;', frag: `
+    if(uRip>.5){ bool top=vL.y>.93+.05*sin(vL.x*31.+vL.z*23.)&&abs(vL.x)<.8&&vL.z>-1.36&&vL.z<.78; if(top==(uRip<1.5)) discard; }
+    vec3 R=reflect(-V,n); float fr=pow(1.-max(dot(n,V),0.),3.); 
+    if(vM>.5&&vM<2.5){ vec3 sky=mix(uFog,uSky*1.1,smoothstep(-.1,.7,R.y))+uFogGlow*pow(max(dot(R,uMoon),0.),24.)*1.6+lampAt(vP+R*5.)*1.4*smoothstep(-.3,.5,R.y); add+=sky*(vM<1.5?.1+.5*fr:.28+.6*fr); }
+    if(vM>2.5&&vM<3.5) add+=vec3(.9,.95,1.); if(vM>3.5) add+=vec3(.5,.05,.03)+vec3(.6,.25,.15)*uBrake;` });
 export function makeCarModel(ghost = false, look = CARS[0].look, rank = 0) {
   const body = new Mesher(), RED = col(PAINTS[look.paint].c), CREAM = col(TRIMS[look.trim].c), RIM = col(RIMCOLS[look.rimc].c), BRASS = col(rank > 4 ? 0xf0c052 : 0xb98a45), two = look.style === 0, hood = look.style === 1, wide = rank > 1 ? .035 : 0;
   // lower body, nose to tail: z, half width, underside, shoulder height, middle height
@@ -47,19 +52,17 @@ export function makeCarModel(ghost = false, look = CARS[0].look, rank = 0) {
   body.box(0, 1.36, -.4, .56, .03, .56, BRASS); body.lathe([[.3, 1.67, BRASS, 0], [.24, 1.74, BRASS, 0], [.0, 1.84, BRASS, 0]], 8, 0, -.4);
   // each rank has its own proportions
   const C = CARS[rank]; for (let i = 0; i < body.p.length; i += 3) { const y = body.p[i + 1], z = body.p[i + 2]; if (y > .86) body.p[i + 1] = .86 + (y - .86) * C.roof; if (z > 1.72) body.p[i + 2] = 1.72 + (z - 1.72) * C.nose; if (z < -1.75) body.p[i + 2] = -1.75 + (z + 1.75) * C.tail; }
-  const uniforms = { uBrake: { value: 0 }, uLampOn: { value: 1 } };
+  const uniforms = { uBrake: { value: 0 }, uLampOn: { value: 1 }, uRip: { value: 0 } };   // uRip: 1 leaves the roof out, 2 draws only the roof
   const mat = ghost ? new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...U, uA: { value: .3 } }, vertexShader: 'varying vec3 vN,vP; void main(){ vec4 w=modelMatrix*vec4(position,1.); vN=mat3(modelMatrix)*normal; vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: 'varying vec3 vN,vP; uniform float uA; void main(){ float f=1.-abs(dot(normalize(vN),normalize(cameraPosition-vP))); gl_FragColor=vec4(vec3(.62,.84,1.),uA*(.25+f*1.1)); }' })
-    : lit({ attr: 'attribute float aMat;', varying: 'varying float vM;', vert: 'vM=aMat;', uniforms, pre: 'uniform float uBrake;', frag: `
-    vec3 R=reflect(-V,n); float fr=pow(1.-max(dot(n,V),0.),3.); 
-    if(vM>.5&&vM<2.5){ vec3 sky=mix(uFog,uSky*1.1,smoothstep(-.1,.7,R.y))+uFogGlow*pow(max(dot(R,uMoon),0.),24.)*1.6+lampAt(vP+R*5.)*1.4*smoothstep(-.3,.5,R.y); add+=sky*(vM<1.5?.1+.5*fr:.28+.6*fr); }
-    if(vM>2.5&&vM<3.5) add+=vec3(.9,.95,1.); if(vM>3.5) add+=vec3(.5,.05,.03)+vec3(.6,.25,.15)*uBrake;` });
-  const root = new THREE.Group(), shell = new THREE.Group(); root.add(shell); shell.add(new THREE.Mesh(body.geo(), mat));
+    : paint(uniforms);
+  const root = new THREE.Group(), shell = new THREE.Group(), geo = body.geo(); root.add(shell); shell.add(new THREE.Mesh(geo, mat));
+  const roof = ghost ? null : new THREE.Mesh(geo, paint({ ...uniforms, uRip: { value: 2 } })); if (roof) { roof.matrixAutoUpdate = roof.frustumCulled = roof.visible = false; }
   // wheels
   const w = new Mesher(), W = .115, turn = q => q; { const N = 16, P = (r, i, x) => { const a = i / N * 6.28318; return [x, Math.cos(a) * r, Math.sin(a) * r]; };
     for (let i = 0; i < N; i++) { w.quad(P(.31, i, -W), P(.31, i + 1, -W), P(.31, i + 1, W), P(.31, i, W), DARK); for (const s of [1, -1]) { const q = [P(.31, i, W * s), P(.31, i + 1, W * s), P(.21, i + 1, W * s * 1.02), P(.21, i, W * s * 1.02)], sp = look.rims === 2 || (look.rims ? i % 2 === 0 : i % 4 < 2), r = [P(.21, i, W * s * 1.02), P(.21, i + 1, W * s * 1.02), [W * s * .7, 0, 0]]; if (s > 0) { w.quad(...q, DARK); w.tri(...r, sp ? RIM : DARK, sp ? 1 : 0); } else { w.quad(q[0], q[3], q[2], q[1], DARK); w.tri(r[0], r[2], r[1], sp ? RIM : DARK, sp ? 1 : 0); } } } }
   const wg = w.geo(), wheels = [[.79, 1.22], [-.79, 1.22], [.79, -1.3], [-.79, -1.3]].map(([x, z]) => { const h = new THREE.Group(), m = new THREE.Mesh(wg, mat); h.position.set(x, .31, z); h.add(m); root.add(h); return { h, m }; });
   let spinF = 0, spinR = 0;
-  return { root, shell, uniforms, mat, setMotion(c, dt) {
+  return { root, shell, roof, uniforms, mat, setMotion(c, dt) {
     shell.rotation.set(-c.pitch * .0085, 0, c.roll * .0135, 'YXZ'); shell.position.y = -Math.abs(c.roll) * .002;
     spinF += c.wf * dt; spinR += c.w * dt; for (let i = 0; i < 4; i++) { const f = i < 2; wheels[i].h.rotation.y = f ? c.delta : 0; wheels[i].m.rotation.x = f ? spinF : spinR; wheels[i].h.position.y = .31 + (i % 2 ? 1 : -1) * c.roll * .0012; }
   } };

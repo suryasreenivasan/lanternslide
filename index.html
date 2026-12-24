@@ -10,13 +10,12 @@
 </head>
 <body class="menu">
 <canvas id="view" aria-label="The road at night"></canvas>
-<video id="film" src="assets/catch.webm" muted playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>
 <div id="hud" aria-hidden="true">
   <div id="score"><b id="sc">0</b><span id="time">0:00</span></div>
   <div id="chain"><b id="pot">0</b><em id="mult">×1</em><span id="chainmsg"></span></div>
   <div id="lamps"><canvas id="map" width="220" height="220"></canvas><span><b id="litn">0</b> of <i id="litof">0</i> lanterns</span></div>
   <div id="flame"><svg viewBox="0 0 32 40"><path id="fl" d="M16 1c1 8 11 11 11 22a11 11 0 0 1-22 0c0-6 4-8 5-13 3 1 4 4 4 6 2-4 3-9 2-15z"/></svg><div id="bar"><i id="heat"></i><u style="left:38%"></u><u style="left:66%"></u></div><div id="breath"><i></i></div><div id="keys"><span style="left:38%">tall</span><span style="left:66%">high</span></div></div>
-  <div id="mirror"></div>
+  <div id="mirror"><span id="walls" aria-hidden="true"><i></i><i></i><i></i></span></div>
   <div id="speed"><b>0</b> km/h</div>
   <div id="say"></div><div id="tip"></div><div id="floats"></div>
 </div>
@@ -35,6 +34,7 @@
   <section id="intro"><h1 aria-label="Lanternslide"></h1><p>Your flame only burns while you slide</p><button id="enter">Press any key</button></section>
   <section id="title"><header><h1>Lantern<span>slide</span></h1><p>You carry a flame that only burns while you slide. <br>Light the road.</p></header>
     <div id="courses" role="list"></div>
+    <div id="ride" role="group" aria-label="Your car for this road"></div>
     <div class="row"><button id="go" class="main" disabled>Drive</button><button id="car">Garage</button><button data-go="settings">Settings</button><a class="home" href="https://suryasreenivasan.github.io/">More projects</a></div>
     <p class="keys"><kbd>↑</kbd> go <kbd>←</kbd><kbd>→</kbd> steer <kbd>Space</kbd> handbrake <kbd>↓</kbd> brake <kbd>R</kbd> restart <kbd>Esc</kbd> pause</p></section>
   <section id="garage"><h2 id="gname"></h2><div id="cars"></div><dl id="stats"></dl><div id="looks"></div><button id="gback" class="main">Done</button></section>
@@ -43,12 +43,12 @@
   <section id="settings"><h2>Settings</h2>
     <label>Effects volume<input type="range" id="sfx" min="0" max="1" step=".05"></label><label>Music volume<input type="range" id="music" min="0" max="1" step=".05"></label>
     <label>Driving help<select id="assist"><option value="1">On: catches slides for you</option><option value="0">Off: you can spin</option></select></label>
-    <label>Motion<select id="motion"><option value="auto">Match this device</option><option value="full">Full: shake and speed blur</option><option value="calm">Calm: steady camera</option></select></label>
+    <label>Motion<select id="motion"><option value="auto">Match this device</option><option value="full">Full: shake and speed blur</option><option value="calm">Calm: steady camera, no jumpscare</option></select></label>
     <label>Picture<select id="gfx"><option value="auto">Automatic</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3">Full</option></select></label>
     <label>Rattlejaw chases you<select id="beast"><option value="1">On</option><option value="0">Off</option></select></label>
     <label>Ghost of your best run (First Light)<select id="ghost"><option value="1">Show</option><option value="0">Hide</option></select></label>
     <button id="back" class="main">Done</button></section>
-  <section id="result"><h2 id="rname"></h2><div id="medal"></div><b id="rscore"></b><p id="rnote"></p><dl id="rstats"></dl><div class="row"><button id="take" hidden></button><button id="next" class="main">Next road</button><button id="retry">Again <kbd>R</kbd></button><button id="roads">All roads</button></div></section>
+  <section id="result"><h2 id="rname"></h2><div id="medal"></div><b id="rscore"></b><p id="rnote"></p><dl id="rstats"></dl><div class="row"><button id="next" class="main">Next road</button><button id="retry">Again <kbd>R</kbd></button><button id="roads">All roads</button></div></section>
 </main>
 <script type="module" src="js/main.js" onerror="loadFailed()"></script>
 </body></html>

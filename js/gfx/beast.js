@@ -1,4 +1,5 @@
 // Rattlejaw, the thing on the road behind you. Shape and movement come from Blender (dev/monster/rattlejaw.py); this file only plays them.
+// Two clips: `run`, and `eat`, the catch, which is measured from the middle of the player's car.
 import { THREE, U, lit } from './kit.js';
 /** Reads assets/rattlejaw.bin: a small header, then baked piece positions per frame, then the triangles. */
 export async function loadBeast(url = 'assets/rattlejaw.bin') {
@@ -21,6 +22,7 @@ export class Beast {
     this.mesh.frustumCulled = false; this.mesh.visible = false; this.phase = 0;
   }
   /** Place it, and set the pieces between two baked frames. `at` counts loops for the run, 0 to 1 for the catch. */
+  bone(i, m) { const b = this.bones, o = i * 12; return m.set(b[o], b[o + 3], b[o + 6], b[o + 9], b[o + 1], b[o + 4], b[o + 7], b[o + 10], b[o + 2], b[o + 5], b[o + 8], b[o + 11], 0, 0, 0, 1); }
   set(name, at, x, y, z, h, slope = 0, rage = 0) {
     const c = this.clips[name], f = (name === 'run' ? at - Math.floor(at) : Math.min(.9999, Math.max(0, at))) * (c.n - 1), i = Math.floor(f), u = f - i, n = this.bones.length, A = i * n, B = A + n, m = c.m; for (let q = 0; q < n; q++) this.bones[q] = m[A + q] + (m[B + q] - m[A + q]) * u;
     this.mesh.position.set(x, y, z); this.mesh.rotation.set(-Math.atan(slope), h, 0, 'YXZ'); this.uniforms.uRage.value = rage; this.mesh.visible = true;

@@ -29,8 +29,19 @@ export class Sound {
     if (near > .45 && t > this.bh) { this.bh = t + 1.05 - .6 * near; for (const d of [0, .16]) this.tone(58, t + d, .15, .55 * near, 'sine', this.sfx, .6); }
     if (t > this.br) { this.br = t + 6 + Math.random() * 7 - 3 * near; this.roar(.14 + .4 * near, near > .6 ? 1.5 : 1); }
   }
+  /** The whole catch, timed to the animation. cue: frames at 30 a second. Goes through its own gain so a restart can cut it off. */
+  eat(cue) {
+    const a = this.ac; this.uneat(); if (!a || a.state !== 'running') return; const g = this.jaw = a.createGain(); g.connect(this.sfx); const t = a.currentTime + .02, at = f => t + f / 30, thud = (q, v) => { this.tone(74, q, .3, v, 'square', g, .4); this.hiss(q, .22, v, 700, 'lowpass', 1, g, 120); };
+    this.roar(1.1, 1.5, .7, 0, g); thud(at(cue.slam), 1); this.hiss(at(cue.slam), .3, .6, 3200, 'bandpass', 3, g, 900);
+    for (let i = 0; i < 5; i++) this.tone(210 + i * 47, at(23 + i * 1.6), .28, .16, 'sawtooth', g, 1.7); this.hiss(at(24), .35, .5, 900, 'bandpass', 6, g, 4200); this.hiss(at(cue.rip), .5, 1.1, 3000, 'bandpass', 1.2, g, 500); thud(at(cue.rip), .8); thud(at(52), .35); this.hiss(at(52), .5, .3, 1500, 'bandpass', 8, g, 700);
+    // the driver
+    const yell = (q, len, v, f) => { for (const [m, w] of [[1, 1], [2.02, .5], [3.01, .22]]) { this.tone(f * m, at(q), len, v * w, 'triangle', g, .72); } this.hiss(at(q), len, v * .5, f * 3, 'bandpass', 5, g, f * 2); }; yell(36, .4, .3, 520); yell(cue.grab + 2, .7, .4, 640); yell(66, .45, .36, 700); yell(cue.throw + 1, .32, .45, 820);
+    this.roar(.7, .7, 1.1, 62 / 30, g); for (const [f, v] of [[cue.bite, 1.2], [cue.chew, .8], [cue.gulp, .55]]) { thud(at(f), v); for (let i = 0; i < 3; i++) this.hiss(at(f) + .02 + i * .025, .05, v * .7, 1500 + i * 600, 'bandpass', 3, g); } this.tone(150, at(cue.gulp + 1), .3, .5, 'sine', g, .4);
+    this.roar(1.9, 1.8, .6, cue.lunge / 30, g); thud(at(cue.end), 1.6);
+  }
+  uneat() { if (this.jaw) { this.jaw.gain.setTargetAtTime(0, this.ac.currentTime, .02); const g = this.jaw; this.jaw = null; setTimeout(() => g.disconnect(), 200); } }
   /** A car horn and torn metal, dragged down in pitch. */
-  roar(v, high = 1, len = 1.3) { const a = this.ac; if (!a || a.state !== 'running') return; const t = a.currentTime + .01, d = Math.random() * .15 + .95; for (const f of [311, 330, 466, 98]) this.tone(f * high * d, t + Math.random() * .04, len, v * .34, 'sawtooth', this.sfx, .32); this.hiss(t, len, v * .9, 2400 * high, 'bandpass', 4, this.sfx, 260); this.hiss(t + .1, len * .7, v * .5, 700, 'bandpass', 7, this.sfx, 1900); }
+  roar(v, high = 1, len = 1.3, wait = 0, to = this.sfx) { const a = this.ac; if (!a || a.state !== 'running') return; const t = a.currentTime + .01 + wait, d = Math.random() * .15 + .95; for (const f of [311, 330, 466, 98]) this.tone(f * high * d, t + Math.random() * .04, len, v * .34, 'sawtooth', to, .32); this.hiss(t, len, v * .9, 2400 * high, 'bandpass', 4, to, 260); this.hiss(t + .1, len * .7, v * .5, 700, 'bandpass', 7, to, 1900); }
   hold(on) { this.held = on; if (this.ac) on ? this.ac.suspend() : this.ac.resume(); }
   drive(run, quiet) {
     const a = this.ac; if (!a) return; const t = a.currentTime, c = run.car, S = (p, v, k = .04) => p.setTargetAtTime(v, t, k), base = c.rpm / 60 * 2 * .5, th = c.throttle * (c.shift > 0 ? .25 : 1);
@@ -60,7 +71,7 @@ export class Sound {
   play(type, d = {}) {
     const a = this.ac; if (!a || a.state !== 'running') return; const t = a.currentTime + .005, sc = [0, 3, 5, 7, 10], N = n => 440 * 2 ** ((sc[n % 5] + 12 * Math.floor(n / 5)) / 12);
     if (type === 'light') { const n = Math.min(d.n || 0, 16), f = N(n); this.tone(f, t, .9, .22, 'sine', this.sfx).connect(this.echo); this.tone(f * 2.76, t, .25, .07, 'sine', this.sfx); this.hiss(t, .18, .16, 900, 'bandpass', .8, this.sfx, 3000); }
-    if (type === 'wake') this.roar(.5, .8, 2.2); if (type === 'caught') { this.roar(1.7, 1.7, 1.5); this.tone(52, t, 1.4, .7, 'square', this.sfx, .4); for (const q of [.95, 1.05, 1.2]) { this.hiss(t + q, .2, .7, 900, 'bandpass', 1, this.sfx, 150); this.tone(120, t + q, .16, .6, 'square', this.sfx, .3); } }
+    if (type === 'wake') this.roar(.5, .8, 2.2); if (type === 'wall') { this.roar(.3 + .3 * d.n, .8 + .25 * d.n, .8 + .3 * d.n); if (d.n > 2) this.tone(70, t, 1.2, .6, 'sawtooth', this.sfx, 2.5); }
     if (type === 'spark') this.hiss(t, .4, .3, 400, 'bandpass', .8, this.sfx, 2600); if (type === 'link') { this.tone(330, t, .22, .2, 'triangle', this.sfx, 1.5); this.drum(t, .5, 120); }
     if (type === 'gutter') { this.tone(110, t, .3, .3, 'square', this.sfx, 1.6); this.hiss(t, .25, .3, 1500, 'bandpass', 1.5, this.sfx, 500); } if (type === 'rank') [0, 3, 5, 7, 9].forEach((n, i) => this.tone(N(n), t + i * .09, 1, .16, 'triangle', this.sfx).connect(this.echo)); if (type === 'keep') [0, 2, 4].forEach((n, i) => this.tone(N(n + (d.how === 'settle' ? 0 : 2)), t + i * .07, .7, .13, 'triangle', this.sfx)); if (type === 'gate') this.hiss(t, .8, .4, 300, 'lowpass', .7, this.sfx, 1600);
     if (type === 'out') { this.hiss(t, .9, .5, 2600, 'bandpass', .7, this.sfx, 200); this.tone(196, t, .8, .2, 'sine', this.sfx, .5); } if (type === 'hit') { const v = clamp(d.hit / 9, .08, 1); this.tone(90, t, .2, v * .7, 'square', this.sfx, .4); this.hiss(t, .22, v * .7, 1200, 'lowpass', .8, this.sfx, 200); }
