@@ -26,7 +26,21 @@ A 3D drifting game for the browser, set at night.
 5. A bigger flame reaches further. Tall lanterns and the ones hung over the road need a big one.
 6. Points are only safe once kept. Pass between the braziers, reach the finish, or stop sliding and let the flame settle. Letting it settle also ends your chain.
 
-There are five roads: a practice road that teaches you as you drive, then four that get tighter. Each has three medals, and a ghost of your best run drives with you.
+There are ten roads: a practice road that teaches you as you drive, then nine that get faster and tighter, through hairpin stacks, fog and rain. Each has three medals. On the practice road a see-through car shows your best run.
+
+On the mountain roads you can drop an inside wheel into the gutter in a bend. It hooks there and helps pull the car round.
+
+## The cars
+
+You start in a rank E car. **Every road you finish opens the next one: D, C, B, A, then S.** Each rank has more power, a higher top speed and more grip, and sits lower and longer. In the garage you can switch between the cars you have opened and change the paint, pattern, wheels and wing on each.
+
+## Rattlejaw
+
+A few seconds into every road, something starts following you: a dead saloon car on twelve legs, with its bonnet for a mouth. The mirror at the top shows it. It never falls far behind, so if you drive too slowly or stop, it catches you and the run is over. Sliding with the flame lit holds it back a little. On the practice road it only wakes near the end. Settings can turn it off, and calm motion removes the jump scare.
+
+![Rattlejaw, drawn in Blender](docs/rattlejaw.jpg)
+
+It was modelled, rigged and animated in Blender by [a script](dev/monster/rattlejaw.py). The game plays that same animation, and the film when it catches you is a Blender render.
 
 At the end the camera rises and shows the road you lit.
 
@@ -61,6 +75,8 @@ Then open http://127.0.0.1:8860. Every path is relative, so it also works on Git
 
 This drives the car with scripted drivers in headless Edge or Chrome. It checks that a slide holds steady, links left to right and recovers, that identical inputs give identical runs, and that every road can be finished. Then it plays the real page with key presses, touch and a pretend gamepad. `python dev/test.py quick` runs only the car and road checks. `python dev/bench.py` measures frame times.
 
+To rebuild Rattlejaw you need Blender 5: `blender -b -P dev/monster/rattlejaw.py -- export`. The top of that file lists the picture and film options.
+
 The trailer is made from real runs too: `python dev/trailer/film.py cues`, then `python dev/trailer/music.py`, then `python dev/trailer/film.py full` (needs ffmpeg, Pillow and numpy).
 
 On a laptop with Intel UHD Graphics at 1366×768, frames took 16.6 to 17.9 ms, which is about 60 a second. If a computer is slower, the game lowers its picture quality by itself.
@@ -70,9 +86,10 @@ On a laptop with Intel UHD Graphics at 1366×768, frames took 16.6 to 17.9 ms, w
 - It was tuned with scripted drivers and one player, who found it a little hard, so it was made slightly easier. The medal scores may be too easy or too hard.
 - Touch and gamepad were tested with simulated input, not on a real phone or controller.
 - With the driving help off the car is hard to hold. The scripted driver finishes but blows the flame out often.
-- There is one car, and no traffic or rivals.
-- The music is a simple pattern that grows with the flame, not a written song.
+- There is no traffic and there are no rivals, unless you count Rattlejaw.
+- The chase was balanced with scripted drivers. It may be too hard or too easy for people.
+- The music is a simple pattern that speeds up and grows with the flame, not a written song.
 
 ## Made with
 
-Everything you see and hear is made in code: no image, model or sound files. Drawing uses [three.js](https://threejs.org) r183 (MIT licence), kept in `vendor/`. The game's own code is under the [MIT licence](LICENSE).
+Everything you see and hear is made in code. The only model and film are Rattlejaw's, made in Blender from a script; there are no sound files. Drawing uses [three.js](https://threejs.org) r183 (MIT licence), kept in `vendor/`. The game's own code is under the [MIT licence](LICENSE).

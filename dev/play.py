@@ -10,16 +10,24 @@ def desk():
     with Page("index.html") as p:
         p.wait("window.LS&&LS.ready", 40); p.js("LS.manual=true;LS.view.auto=false;LS.view.setLevel(0);1"); p.js(DRIVE)
         ok("opens on the hairpin picture", p.js("LS.state==='intro'&&document.querySelector('#intro').classList.contains('on')")); p.js("LS.go(5,30)"); ok("the title lights up letter by letter", p.js("document.querySelectorAll('#intro h1 i.lit').length") == 12)
-        p.js("press('Enter',1);press('Enter',0)"); ok("any key leads to the menu with five roads", p.js("LS.state==='menu'&&document.querySelectorAll('#courses button').length===5"))
+        p.js("press('Enter',1);press('Enter',0)"); ok("any key leads to the menu with ten roads", p.js("LS.state==='menu'&&document.querySelectorAll('#courses button').length===10"))
         p.js("document.querySelector('#go').click()"); ok("Drive starts First Light", p.js("LS.state+LS.run.course.def.id") == "playyard")
         tips = p.js("playKeys()"); ok("the lesson walks through its tips", len(tips) >= 6 and "to go" in tips[0], f"{len(tips)} tips: " + " / ".join(t[:26] for t in tips))
         r = p.js("({s:LS.state,sc:LS.run.score,m:LS.run.medal,l:LS.run.litCount,b:LS.save.best.yard,t:document.querySelector('#rscore').textContent,k:document.querySelector('#result').classList.contains('on')})"); ok("finishing shows the result and saves it", r["s"] == "result" and r["k"] and r["b"]["score"] == r["sc"], f"{r['t']} points, medal {r['m']}, ghost {len(json.dumps(r['b']['ghost'])) // 1024} kB")
         ms = p.js("(()=>{flush();const t=performance.now();press('KeyR',1);press('KeyR',0);LS.tick(1/60);flush();return performance.now()-t})()"); ok("R restarts in under half a second", ms < 500 and p.js("LS.state==='play'&&LS.run.t===0&&LS.run.score===0"), f"{ms:.0f} ms")
-        p.js("press('ArrowUp',1);LS.go(4,30)"); ok("the ghost drives along", p.js("LS.view.ghost.root.visible")); before = p.js("LS.run.t")
+        p.js("press('ArrowUp',1);LS.go(4,30)"); ok("the see-through car drives along on the first road", p.js("LS.view.ghost.root.visible")); before = p.js("LS.run.t")
         p.js("press('Escape',1);press('Escape',0);LS.go(1,30)"); ok("Escape pauses and time stops", p.js("LS.state") == "pause" and p.js("LS.run.t") == before)
         p.js("press('Escape',1);press('Escape',0);press('ArrowUp',0);LS.go(.5,30)"); ok("and carries on", p.js("LS.state==='play'") and p.js("LS.run.t") > before)
         p.js("""LS.restart();press('ArrowUp',1);press('ArrowRight',1);LS.go(3,30);window.sp0=LS.run.car.speed;press('ArrowRight',0);LS.go(9,30);press('ArrowUp',0)"""); ok("driving into the wall never leaves you stuck", p.js("LS.run.car.speed>3||LS.run.pos.s>60"), p.js("LS.run.pos.s|0"))
         p.js("LS.pause();document.querySelector('#pause [data-go]').click();const m=document.querySelector('#music');m.value=.2;m.dispatchEvent(new Event('input'));document.querySelector('#back').click();1"); ok("settings open from pause, save, and go back", p.js("document.querySelector('#pause').classList.contains('on')&&LS.save.set.music===.2"))
+        # one finished road opens the next car
+        p.js("LS.menu();document.querySelector('#car').click();LS.go(.2,10)"); ok("one finished road opens rank D and no more", p.js("[...document.querySelectorAll('#cars button')].filter(b=>!b.disabled).length") == 2)
+        p.js("document.querySelector('[data-car=\"1\"]').click();document.querySelector('[data-k=paint][data-i=\"3\"]').click();document.querySelector('#gback').click();LS.go(.2,10)"); ok("picking and painting it sticks", p.js("LS.save.car===1&&LS.save.looks[1].paint===3&&LS.state==='menu'&&LS.run.car.K.top>30"))
+        # the chase
+        p.js("LS.begin('harbour');press('ArrowUp',1);LS.go(7,30)"); ok("Rattlejaw wakes and the mirror shows", p.js("!!LS.run.beast&&LS.view.beast.mesh.visible&&document.querySelector('#mirror').offsetWidth>0")); ok("no see-through car on this road", not p.js("LS.view.ghost.root.visible"))
+        p.js("press('ArrowUp',0);LS.go(30,30)"); ok("stopping gets you caught", p.js("LS.state==='dead'&&document.querySelector('#dead').classList.contains('on')&&!LS.save.best.harbour"), p.js("document.querySelector('#dnote').textContent"))
+        p.js("press('KeyR',1);press('KeyR',0);LS.tick(1/30)"); ok("R tries again", p.js("LS.state==='play'&&!LS.run.beast&&LS.run.t===0"))
+        p.js("LS.menu();LS.save.set.beast='0';LS.begin('harbour');press('ArrowUp',1);LS.go(8,30);press('ArrowUp',0)"); ok("the chase can be turned off", not p.js("LS.run.beast")); p.js("LS.menu();1")
         saved(p, 1)
 
 def saved(p, n):

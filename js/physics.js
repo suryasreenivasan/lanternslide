@@ -27,9 +27,9 @@ export function placeCar(c, x, z, h, speed = 0) {
 /** input: steer -1..1 (left is +), throttle 0..1, brake 0..1, hand 0..1.
  *  env: grip (4 numbers), slope (forward, left), assist 0..1 */
 export function stepCar(c, inp, env, dt = DT) {
-  const K = CAR, A = env.assist;
+  const K = c.K || CAR, A = env.assist, quick = K.quick || 1;   // K: this car's own numbers, see garage.js
   // A key is on or off, so the hands on the wheel are given a human speed.
-  const want = clamp(inp.steer, -1, 1), rate = (want * c.steer < 0 ? 9 : Math.abs(want) < Math.abs(c.steer) ? 6.5 : 4.6) * dt;
+  const want = clamp(inp.steer, -1, 1), rate = (want * c.steer < 0 ? 9 : Math.abs(want) < Math.abs(c.steer) ? 6.5 : 4.6) * quick * dt;
   c.steer += clamp(want - c.steer, -rate, rate);
   c.throttle += clamp(inp.throttle - c.throttle, -9 * dt, 6 * dt);
   const sp = Math.hypot(c.u, c.v);
@@ -40,7 +40,7 @@ export function stepCar(c, inp, env, dt = DT) {
   // Already sliding the way you steer? Then the wheel needs less and less, so a held key settles at an angle instead of winding up.
   const into = -c.beta * Math.sign(c.steer), ease = 1 - TUNE.ease * clamp((into - TUNE.e0) / TUNE.e1, 0, 1);
   const target = clamp(travel * hold + c.steer * reach * ease, -K.lock, K.lock);
-  c.delta += clamp(target - c.delta, -11 * dt, 11 * dt);
+  c.delta += clamp(target - c.delta, -11 * quick * dt, 11 * quick * dt);
 
   // Weight moves: forward under braking, outward in a turn. The springs make it late, and that lateness is the feint.
   const W = K.mass * G, L = K.a + K.b;
@@ -70,7 +70,7 @@ export function stepCar(c, inp, env, dt = DT) {
 
   // Rear axle: engine against tyre. The gearbox cuts the engine before the wheels run wild.
   const spin = c.w * K.R, cap = Math.max(sp * (TUNE.capK - 0.12 * A) + TUNE.cap0, 8);
-  let T = c.throttle * Math.min(K.torque, K.power / Math.max(Math.abs(c.w), 8)) * clamp((cap - spin) / 2.2, 0, 1);
+  let T = c.throttle * Math.min(K.torque, K.power / Math.max(Math.abs(c.w), 8)) * clamp((cap - spin) / 2.2, 0, 1) * (K.top ? clamp((K.top - sp) / 3, 0, 1) : 1);
   let rev = 0;
   if (inp.brake > 0 && c.u < 1.5 && inp.throttle < 0.1) { rev = 1; T = -inp.brake * 1500 * clamp((c.u + 7) / 2, 0, 1); }
   const engineDrag = 60 * Math.sign(c.w) * (1 - c.throttle);
@@ -81,7 +81,7 @@ export function stepCar(c, inp, env, dt = DT) {
   c.w = slow(c.w, inp.hand * K.hand, K.wheelI);
 
   X -= K.drag * c.u * Math.abs(c.u) + K.roll * clamp(c.u, -1, 1) * (1 + env.dragOff * 14) + W * env.slope[0];
-  Y -= K.drag * 1.6 * c.v * Math.abs(c.v) + W * env.slope[1];
+  Y -= K.drag * 1.6 * c.v * Math.abs(c.v) + W * env.slope[1] - (env.hook || 0) * W;
 
   // Help: past a big angle a push back towards the direction of travel, and a little damping, so a slide is easier to catch than to lose.
   const beta = sp > 2 ? Math.atan2(c.v, c.u) : 0, over = Math.abs(beta) - (0.86 + 0.06 * (1 - A));

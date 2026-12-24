@@ -25,21 +25,36 @@ export class View {
     this.q = new THREE.Mesh(quadGeo()); this.q.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.q); this.qc = new THREE.Camera();
     this.mDown = pass('uniform sampler2D t; uniform vec2 px; void main(){ vec3 c=(texture2D(t,u+px*vec2(-1,-1)).rgb+texture2D(t,u+px*vec2(1,-1)).rgb+texture2D(t,u+px*vec2(-1,1)).rgb+texture2D(t,u+px).rgb)*.25; float w=c.r-c.b*.55; gl_FragColor=vec4(c*smoothstep(.34,.95,max(w,(min(c.r,c.b)-.88)*2.)),1.); }', { t: { value: null }, px: { value: new THREE.Vector2() } });
     this.mBlur = pass('uniform sampler2D t; uniform vec2 px; void main(){ vec3 c=texture2D(t,u).rgb*.227; c+=(texture2D(t,u+px*1.385).rgb+texture2D(t,u-px*1.385).rgb)*.316; c+=(texture2D(t,u+px*3.23).rgb+texture2D(t,u-px*3.23).rgb)*.0703; gl_FragColor=vec4(c,1.); }', { t: { value: null }, px: { value: new THREE.Vector2() } });
-    this.mOut = pass(`uniform sampler2D t,b1,b2; uniform float bloom,speed,time,flash,fade,warm,asp; float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+    this.mOut = pass(`uniform sampler2D t,b1,b2; uniform float bloom,speed,time,flash,fade,warm,asp,dread; float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
       void main(){ vec2 d=u-vec2(.5,.52); float r=length(d*vec2(asp>1.?1.:asp*1.2,1.)); vec3 c=texture2D(t,u).rgb; if(speed>.01){ float k=smoothstep(.22,.75,r)*speed*.028; for(int i=1;i<5;i++) c+=texture2D(t,u-d*k*float(i)).rgb; c*=.2; }
       if(bloom>.5) c+=texture2D(b1,u).rgb*.42+texture2D(b2,u).rgb*.6;
       c=min(c,vec3(1.)); float l=dot(c,vec3(.3,.55,.15)); c=mix(vec3(l),c,1.08); c=mix(c,c*c*(3.-2.*c),.35); c*=1.-.42*smoothstep(.35,.95,r); c+=vec3(1.,.45,.12)*warm*.10*smoothstep(.35,.95,r);
-      float g=h(floor(u*vec2(900.*asp,900.)))-.5; c+=g*.022; c=mix(c,vec3(1.,.86,.62),flash); c*=fade; gl_FragColor=vec4(c,1.); }`, { t: { value: null }, b1: { value: null }, b2: { value: null }, bloom: { value: 1 }, speed: { value: 0 }, time: U.uTime, flash: { value: 0 }, fade: { value: 1 }, warm: { value: 0 }, asp: { value: 1 } });
+      float dr=dread*smoothstep(.18,.85,r); c=mix(c,vec3(c.r*.5+.05,c.g*.18,c.b*.2),dr*.85);
+      float g=h(floor(u*vec2(900.*asp,900.)))-.5; c+=g*.022; c=mix(c,vec3(1.,.86,.62),flash); c*=fade; gl_FragColor=vec4(c,1.); }`, { t: { value: null }, b1: { value: null }, b2: { value: null }, bloom: { value: 1 }, speed: { value: 0 }, time: U.uTime, flash: { value: 0 }, fade: { value: 1 }, warm: { value: 0 }, dread: { value: 0 }, asp: { value: 1 } });
+    this.mMir = pass('uniform sampler2D t; void main(){ vec3 c=texture2D(t,vec2(1.-u.x,u.y)).rgb*1.35; vec2 q=abs(u-.5)*2.; gl_FragColor=vec4(c*(1.-.5*pow(max(q.x,q.y),6.)),1.); }', { t: { value: null } });
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.w = 0; if (this.world) this.world.stale = true; });
+  }
+  /** Rebuilds the car after a change in the garage. */
+  setCar(look, rank) {
+    const old = this.car; this.car = makeCarModel(false, look, rank); this.scene.add(this.car.root); this.scene.remove(old.root);
+    old.root.traverse(o => o.geometry?.dispose()); old.mat.dispose();
+  }
+  setBeast(b) { this.beast = b; this.scene.add(b.mesh); }
+  /** The mirror: what is behind the car, drawn small and flipped into the frame at `box` (left, top, width, height on screen). */
+  mirror(X, Y, Z, box) {
+    const rd = this.rd, m = this.beast.mesh.position; this.mt ??= new THREE.WebGLRenderTarget(400, 112, { depthBuffer: true }); this.mc ??= new THREE.PerspectiveCamera(26, 400 / 112, .5, 900);
+    if (this.odd = !this.odd) { const c = this.mc; c.fov = clamp(640 / Math.hypot(m.x - X, m.z - Z), 11, 34); c.updateProjectionMatrix(); c.position.set(X, Y + 1.7, Z); c.lookAt(m.x, m.y + 1.5, m.z); const hide = [this.car.root, this.flames.mesh, this.smoke.mesh, this.shadow], was = hide.map(o => o.visible); hide.forEach(o => { o.visible = false; }); rd.setRenderTarget(this.mt); rd.setClearColor(0, 1); rd.clear(); rd.render(this.scene, c); hide.forEach((o, i) => { o.visible = was[i]; }); }
+    this.q.material = this.mMir; this.mMir.uniforms.t.value = this.mt.texture; rd.setRenderTarget(null); rd.setViewport(box[0], this.h - box[1] - box[3], box[2], box[3]); rd.render(this.qs, this.qc); rd.setViewport(0, 0, this.w, this.h);
   }
   /** setCourse without freezing the page: builds in short slices, then lets the browser prepare the shaders in the background. */
   async prepare(course, slice, tell) {
     const g = worldSteps(course, this.level); let q, n = 0; while (!(q = g.next()).done) { tell(Math.min(.6, ++n / 420)); await slice(); }
     this.setCourse(course, q.value); this.size(); tell(.62); await slice();
     const rd = this.rd, old = rd.getRenderTarget(), W = this.world, parts = [[W.scene2, W.cam2, W.target]], warm = [], hid = []; W.root.traverse(m => m.material && parts.push([m, this.cam, this.rt, this.scene])); for (const o of this.scene.children) if (o !== W.root) parts.push([o, this.cam, this.rt, this.scene]);
-    for (const m of [this.mDown, this.mBlur, this.mOut]) parts.push([this.q, this.qc, m === this.mOut ? null : this.a1, this.qs, m]);
+    for (const m of [this.mDown, this.mBlur, this.mMir, this.mOut]) parts.push([this.q, this.qc, m === this.mOut || m === this.mMir ? null : this.a1, this.qs, m]);
     for (const [o, c, t, sc, m] of parts) { if (m) o.material = m; rd.setRenderTarget(t); warm.push(rd.compileAsync(o, c, sc)); await slice(); }
     await Promise.all(warm);
+    if (this.beast) this.beast.mesh.visible = true;
     // draw each thing once by itself, so the first real picture has nothing left to set up
     this.scene.traverse(o => { if (o.material && o.visible) { hid.push(o); o.visible = false; } }); let k = 0;
     for (const o of hid) { const f = o.frustumCulled; o.visible = true; o.frustumCulled = false; rd.setRenderTarget(this.rt); rd.render(this.scene, this.cam); o.visible = false; o.frustumCulled = f; tell(.7 + .25 * ++k / hid.length); await slice(); }
@@ -70,7 +85,7 @@ export class View {
     if (this.lost) return; this.size(); const c = run.car, L = LEVELS[this.level], P = run.pos, calm = this.calm; this.time += dt; const t = this.time; U.uTime.value = t;
     const ry = o.y ?? P.y, X = pose.x, Z = pose.z, Hh = pose.h, sh = Math.sin(Hh), ch = Math.cos(Hh), heat = run.alive ? run.heat : 0;
     const slope = run.course.g[P.i] * Math.cos(Hh - P.h);
-    this.car.root.position.set(X, ry, Z); this.car.root.rotation.set(-Math.atan(slope), Hh, 0, 'YXZ'); if (o.tilt) { this.car.root.position.y -= o.tilt.drop; this.car.root.rotation.z += o.tilt.roll; this.car.root.rotation.x += o.tilt.pitch; } this.car.setMotion(c, dt); this.car.uniforms.uBrake.value = o.brake ? 1 : 0;
+    this.car.root.position.set(X, ry, Z); this.car.root.rotation.set(-Math.atan(slope), Hh, 0, 'YXZ'); if (o.tilt) { this.car.root.position.y -= o.tilt.drop; this.car.root.rotation.z += o.tilt.roll; this.car.root.rotation.x += o.tilt.pitch; } this.car.setMotion(c, dt); this.car.uniforms.uBrake.value = o.brake ? 1 : 0; this.car.root.visible = !o.inside;
     this.shadow.position.set(X, ry + .03, Z); this.shadow.rotation.set(-Math.atan(slope), Hh, 0, 'YXZ');
     U.uCar.value.set(X + sh * 1.6, ry + .8, Z + ch * 1.6); U.uCarF.value.set(sh, slope - .06, ch).normalize();
     // flame
@@ -88,6 +103,8 @@ export class View {
     if (run.scrape > 0 && c.speed > 3) { const sd = run.gapSide, k = 5; for (let i = 0; i < k * dt * 60; i++) { const f = Math.random() * 4 - 2, wx = X + sh * f + ch * .9 * sd, wz = Z + ch * f - sh * .9 * sd; this.sparks.add(wx, ry + .3 + Math.random() * .4, wz, c.u * sh * .7 + (Math.random() - .5) * 3, 1 + Math.random() * 3, c.u * ch * .7 + (Math.random() - .5) * 3, .3 + Math.random() * .5, .025, 11, ry + .03); } }
     // ghost
     if (o.ghost) { this.ghost.root.visible = true; this.ghost.root.position.set(o.ghost.x, o.ghost.y, o.ghost.z); this.ghost.root.rotation.set(-Math.atan(run.course.g[P.i]), o.ghost.h, 0, 'YXZ'); const dd = Math.hypot(o.ghost.x - X, o.ghost.z - Z); this.ghost.mat.uniforms.uA.value = .5 * smooth(1.5, 7, dd); } else this.ghost.root.visible = false;
+    // the thing behind
+    const Bq = o.beast; if (this.beast) { this.beast.mesh.visible = false; if (Bq) this.beast.set(Bq.clip || 'run', Bq.at, Bq.x, Bq.y, Bq.z, Bq.h, Bq.slope, Bq.near); }
     this.world.update(this.rd, run.lit, dt, t, run.gate, run.done, calm);
     this.camera(run, X, ry, Z, Hh, dt, o); this.smoke.update(dt, this.cam.position); this.sparks.update(dt);
 
@@ -95,7 +112,7 @@ export class View {
     const rd = this.rd; rd.info.reset(); rd.setRenderTarget(this.rt); rd.setClearColor(0, 1); rd.clear(); rd.render(this.scene, this.cam); this.marks.sent(); this.calls = rd.info.render.calls; this.tris = rd.info.render.triangles;
     const run1 = (m, tgt) => { this.q.material = m; rd.setRenderTarget(tgt); rd.render(this.qs, this.qc); };
     if (L.bloom) { const D = this.mDown.uniforms, Bm = this.mBlur.uniforms; D.t.value = this.rt.texture; D.px.value.set(1 / this.rw, 1 / this.rh); run1(this.mDown, this.a1); const bl = (s, d, x, y) => { Bm.t.value = s.texture; Bm.px.value.set(x / d.width, y / d.height); run1(this.mBlur, d); }; bl(this.a1, this.b1, 1, 0); bl(this.b1, this.a1, 0, 1); bl(this.a1, this.b2, 1, 0); bl(this.b2, this.a2, 0, 1); bl(this.a2, this.b2, 2, 0); bl(this.b2, this.a2, 0, 2); }
-    const O = this.mOut.uniforms; O.t.value = this.rt.texture; O.b1.value = this.a1.texture; O.b2.value = this.a2.texture; O.bloom.value = L.bloom; O.asp.value = this.cam.aspect; O.speed.value = L.blur && !calm && this.mode === 'chase' ? clamp((c.speed - 11) / 20, 0, 1) : 0; O.warm.value += ((run.alive ? heat : 0) - O.warm.value) * Math.min(1, dt * 4); this.punch *= Math.exp(-dt * 5); O.flash.value = calm ? 0 : this.punch * .25; O.fade.value = mode_(o); run1(this.mOut, null);
+    const O = this.mOut.uniforms; O.t.value = this.rt.texture; O.b1.value = this.a1.texture; O.b2.value = this.a2.texture; O.bloom.value = L.bloom; O.asp.value = this.cam.aspect; O.speed.value = L.blur && !calm && this.mode === 'chase' ? clamp((c.speed - 11) / 20, 0, 1) : 0; O.warm.value += ((run.alive ? heat : 0) - O.warm.value) * Math.min(1, dt * 4); this.punch *= Math.exp(-dt * 5); O.flash.value = calm ? 0 : this.punch * .25; O.dread.value += ((Bq ? Bq.near ** 2 : 0) - O.dread.value) * Math.min(1, dt * 4); O.fade.value = mode_(o) * (o.fade ?? 1); run1(this.mOut, null); if (Bq && o.mirror && L.scale) this.mirror(X, ry, Z, o.mirror);
   }
   camera(run, X, Y, Z, H, dt, o) {
     const c = run.car, cam = this.cam, mode = this.mode = o.mode || 'chase', tall = clamp(1.25 - cam.aspect, 0, .75), calm = this.calm;
@@ -108,7 +125,7 @@ export class View {
       this.shake *= Math.exp(-dt * 6); const s = calm ? 0 : this.shake + v * v * .012 + (run.sliding ? .006 : 0), n = this.time * 34; cam.position.set(tx + Math.sin(n) * s, this.cy + Math.sin(n * 1.31 + 1) * s, tz + Math.cos(n * .9) * s);
       const f = 5 + v * 4; this.look.set(X + sd * f, Y + .95 + gy * f * .7, Z + cd * f); cam.up.set(0, 1, 0); cam.lookAt(this.look); if (!calm) cam.rotateZ(clamp(-c.r * .022, -.05, .05));
       const fov = 58 + (calm ? 5 : 20 * v * v + this.punch * 3) + tall * 14; this.fov = this.snap ? fov : lerp(this.fov, fov, Math.min(1, dt * 5));
-    } else if (mode === 'orbit') { const a = this.time * (calm ? .02 : .1) + 2.2, r = 6.2 + tall * 5, tx = X + Math.sin(a) * r, tz = Z + Math.cos(a) * r; cam.position.set(tx, Math.max(Y + 1.7, this.world.height(tx, tz) + 1), tz); cam.lookAt(X + (cam.aspect > 1.2 ? Math.cos(a) * -1.6 : 0), Y + .9 - tall * 1.5, Z + (cam.aspect > 1.2 ? Math.sin(a) * 1.6 : 0)); this.fov = 48; }
+    } else if (mode === 'orbit') { const a = this.time * (calm ? .02 : .1) + 2.2, r = 6.2 + tall * 5, tx = X + Math.sin(a) * r, tz = Z + Math.cos(a) * r; cam.position.set(tx, Math.max(Y + 1.7, this.world.height(tx, tz) + 1), tz); cam.lookAt(X + (cam.aspect > 1.2 ? Math.cos(a) * -1.6 : 0), Y + .9 - tall * (o.low ? 4.1 : 1.5), Z + (cam.aspect > 1.2 ? Math.sin(a) * 1.6 : 0)); this.fov = 48; }
     else if (mode === 'poster') { cam.position.copy(o.eye); cam.lookAt(o.aim); this.fov = o.fov; }
     else { // rise from the car to a view of the whole road
       const B = run.course.box, k = smooth(.4, 5, o.since || 0), cx = (B.x0 + B.x1) / 2, cz = (B.z0 + B.z1) / 2, C_ = run.course, ex = C_.x[C_.n - 1] - C_.x[0], ez = C_.z[C_.n - 1] - C_.z[0], R = Math.max(Math.hypot(ex, ez), 160) * (cam.aspect > 1 ? .5 : .85), a = Math.atan2(ex, ez) + (cam.aspect > 1 ? Math.PI / 2 : .35) + .25 + (calm ? 0 : (o.since || 0) * .02), my = run.course.y[run.course.n >> 1]; const f = this.from ??= { p: cam.position.clone(), l: this.look.clone() };

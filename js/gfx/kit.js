@@ -36,10 +36,10 @@ float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fra
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
 `;
 /** The one solid material. `frag` may change `alb` (colour), `n` (normal) and add to `add` (glow). */
-export function lit({ vert = '', frag = '', varying = '', attr = '', side, uniforms = {}, up = '0.', wind = 0, pre = '' } = {}) {
+export function lit({ vert = '', frag = '', varying = '', attr = '', side, uniforms = {}, up = '0.', wind = 0, pre = '', pose = '' } = {}) {
   return new THREE.ShaderMaterial({ side: side ?? THREE.FrontSide, uniforms: { ...U, ...uniforms },
     vertexShader: `attribute vec3 color; ${attr} varying vec3 vC,vN,vP; varying float vUp; uniform float uTime; ${varying}
-void main(){ vec3 p=position, nn=normal; vC=color; vUp=${up};
+void main(){ vec3 p=position, nn=normal; ${pose} vC=color; vUp=${up};
 #ifdef USE_INSTANCING
   mat4 m=modelMatrix*instanceMatrix; 
 #ifdef USE_INSTANCING_COLOR

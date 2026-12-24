@@ -3,12 +3,13 @@ import * as P from '../js/physics.js';
 import { COURSES, buildCourse, closest } from '../js/course.js';
 import { makeRun, stepRun, resetRun } from '../js/run.js';
 import { makeDriver, drive } from '../js/driver.js';
+import { CARS, GRADES, LOOKS, checked, openTo, specOf } from '../js/garage.js';
 const { DT, makeCar, placeCar, stepCar } = P, deg = r => r * 180 / Math.PI;
 const out = []; const ok = (name, pass, note = '') => out.push([!!pass, name, String(note)]);
 const flat = (assist = 1) => ({ grip: [1, 1, 1, 1], slope: [0, 0], assist, dragOff: 0 });
 /** Drive on an endless flat car park. fn(t, car) returns the controls. */
-export function park(secs, fn, assist = 1, v0 = 14) {
-  const c = placeCar(makeCar(), 0, 0, 0, v0), e = flat(assist), log = [];
+export function park(secs, fn, assist = 1, v0 = 14, K) {
+  const c = Object.assign(placeCar(makeCar(), 0, 0, 0, v0), { K }), e = flat(assist), log = [];
   for (let i = 0; i < secs / DT; i++) { const t = i * DT; stepCar(c, { steer: 0, throttle: 0, brake: 0, hand: 0, ...fn(t, c) }, e); if (i % 24 === 0) log.push({ t, b: deg(c.beta), v: c.speed, r: deg(c.r), h: c.h, x: c.x, z: c.z }); }
   return { c, log };
 }
@@ -18,7 +19,7 @@ export function course(id, o = {}) {
   const def = COURSES.find(c => c.id === id), run = makeRun(buildCourse(def), o), D = makeDriver(o), ev = {}, log = []; run.onEvent = (t, d) => { ev[t] = (ev[t] || 0) + 1; if (o.log) log.push([+run.t.toFixed(1), Math.round(run.pos.s), t, JSON.stringify(d).slice(0, 60)]); };
   let hash = 0, n = 0; while (!run.done && run.t < 200 && n++ < 240 * 210) { stepRun(run, drive(D, run, DT)); if (o.trace && n % 60 === 0) log.push([+run.t.toFixed(2), Math.round(run.pos.s), 'v' + run.car.speed.toFixed(1), 'b' + deg(run.car.beta).toFixed(0), 'd' + run.pos.d.toFixed(1), 'st' + D.inp.steer.toFixed(2), 'h' + run.heat.toFixed(2), 'k' + (run.course.k[run.pos.i] * 100).toFixed(1)].join(' ')); }
   const c = run.car; hash = [c.x, c.z, c.h, run.score].join();
-  return { id, done: run.done, t: +run.t.toFixed(1), score: run.score, medal: run.medal, lit: run.litCount, of: run.course.lanterns.length, bestMult: run.bestMult, blown: run.blown, hits: run.hits, chain: +run.bestChainT.toFixed(1), len: run.course.n, ev, hash, log };
+  return { id, done: run.done, t: +run.t.toFixed(1), score: run.score, medal: run.medal, lit: run.litCount, of: run.course.lanterns.length, bestMult: run.bestMult, blown: run.blown, hits: run.hits, chain: +run.bestChainT.toFixed(1), len: run.course.n, caught: run.caught, near: run.beast && Math.round(run.beast.near), ev, hash, log };
 }
 window.T = { P, park, beginner, course, COURSES, buildCourse, closest, deg };
 
@@ -51,6 +52,14 @@ export function all() {
   // linking
   r = park(12, t => { const p = t < 1 ? 0 : Math.floor((t - 1) / 2.2), s = p % 2 ? -1 : 1; return { steer: s, throttle: 1, hand: t > .4 && t < .8 ? 1 : 0 }; });
   const signs = []; for (const q of r.log) if (Math.abs(q.b) > 14 && Math.sign(q.b) !== signs.at(-1)) signs.push(Math.sign(q.b)); ok('swinging the wheel links left to right with no handbrake', signs.length >= 4 && max(r.log, q => Math.abs(q.b)) < 75, `${signs.length} slides linked, max ${max(r.log, q => Math.abs(q.b)).toFixed(0)} deg`);
+  // the six cars
+  const line = K => park(16, () => ({ throttle: 1 }), 1, 0, K).log, quick = GRADES.map((_, n) => line(specOf(n)).find(l => l.v > 25).t), fast = GRADES.map((_, n) => Math.round(line(specOf(n)).at(-1).v * 3.6)), up = a => a.every((v, i) => !i || v > a[i - 1]);
+  ok('every rank accelerates harder than the last', quick.every((v, i) => !i || v <= quick[i - 1]) && quick[0] > quick[5] + .8, quick.map(v => v.toFixed(1)).join(' ') + ' s to 90 km/h'); ok('every rank has a higher top speed', up(fast), fast.join(' ') + ' km/h');
+  const held = GRADES.map((_, n) => park(9, beginner(1), 1, 14, specOf(n))), an = held.map(h => h.log.filter(l => l.t > 2.5).map(l => Math.abs(l.b))); ok('every rank holds a slide from one key', an.every(q => Math.min(...q) > 15 && Math.max(...q) < 62), an.map(q => Math.round(Math.max(...q))).join(' ') + ' deg'); ok('and slides faster in a bend', up(held.map(h => h.c.speed)), held.map(h => h.c.speed.toFixed(1)).join(' ') + ' m/s');
+  ok('each finished road opens the next car', [0, 1, 2, 5, 9].map(openTo).join() === '0,1,2,5,5'); const bad = checked([{ paint: 99, wing: 'x', trim: 2 }, null]); ok('damaged saved looks are repaired', bad.length === 6 && bad[0].paint === CARS[0].look.paint && bad[0].trim === 2 && bad.every(o => LOOKS.every(([k, , l]) => l[o[k]])));
+  // the chase
+  const still = makeRun(buildCourse(COURSES[1]), { hunt: true }); for (let i = 0; i < 240 * 40 && !still.done; i++) stepRun(still, { steer: 0, throttle: i < 480 ? .6 : 0, brake: 0, hand: 0 }); ok('stop on the road and Rattlejaw gets you', still.caught && still.t > 8 && still.medal === 0, still.t.toFixed(1) + ' s');
+  const calm = makeRun(buildCourse(COURSES[1])); for (let i = 0; i < 240 * 40; i++) stepRun(calm, { steer: 0, throttle: i < 480 ? .6 : 0, brake: 0, hand: 0 }); ok('but not with the chase turned off', !calm.caught && !calm.beast);
   // same inputs, same run
   const h1 = course('yard').hash, h2 = course('yard').hash; ok('same inputs give exactly the same run', h1 === h2, h1);
   // courses
@@ -58,6 +67,7 @@ export function all() {
     const c = buildCourse(d), m = closest(c); ok(`${d.name}: the road never runs into itself`, m[0] > 7, `closest ${m[0].toFixed(1)} m, ${c.n} m long, ${c.lanterns.length} lanterns`);
     const e = course(d.id); ok(`${d.name}: a sliding driver finishes`, e.done && e.medal >= 1, `${e.t} s, ${e.score} points, medal ${e.medal}, ${e.lit}/${e.of} lit, x${e.bestMult}, ${e.blown} blown out, ${e.hits} touches`);
     const q = course(d.id, { keys: true }); ok(`${d.name}: so does one using only on-off keys`, q.done && q.blown <= 3, `${q.t} s, ${q.score} points, medal ${q.medal}, ${q.lit} lit, ${q.blown} blown out, ${q.hits} touches`);
+    const b = course(d.id, { keys: true, hunt: true, spec: specOf(d.rank || 0) }); ok(`${d.name}: a steady driver in the right car gets away from Rattlejaw`, b.done && !b.caught && b.medal >= 1, `${b.t} s, medal ${b.medal}, closest ${b.near} m`);
     const s = course(d.id, { keys: true, delay: .25 }); ok(`${d.name}: and one who reacts a quarter of a second late`, s.done, `${s.t} s, ${s.score} points, medal ${s.medal}, ${s.lit} lit, ${s.blown} blown out, ${s.hits} touches`);
     const u = course(d.id, { keys: true, assist: 0 }); ok(`${d.name}: it can be finished with the driving help off`, u.done, `${u.t} s, ${u.score} points, medal ${u.medal}, ${u.blown} blown out, ${u.ev.rescue || 0} rescues`);
     const f = course(d.id, { grip: true }); ok(`${d.name}: careful driving finishes but wins nothing`, f.done && f.score < d.medals[0], `${f.t} s, ${f.score} points`);
