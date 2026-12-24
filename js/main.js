@@ -2,7 +2,7 @@
 import { DT, wrap } from './physics.js';
 import { COURSES, buildCourse, locate, placeAt } from './course.js';
 import { CARS, GRADES, LOOKS, carFor, checked, specOf, statsOf } from './garage.js';
-import { RULES, makeRun, needed, resetRun, stepRun } from './run.js';
+import { RULES, makeRun, resetRun, stepRun } from './run.js';
 import { makeDriver, drive } from './driver.js';
 import { View } from './gfx/view.js';
 import { loadBeast } from './gfx/beast.js';
@@ -39,7 +39,7 @@ let sliced = 0; const slice = async now => { if (now || performance.now() - slic
 const loader = $('#load'), tell = f => { loader.style.setProperty('--done', f.toFixed(3)); }, live = t => { $('#live').textContent = t; };
 async function loadSlowly(id) { if (same(id)) return; tell(0); await slice(true); plan(id); await view.prepare(course, slice, tell); drawMapBase(); }
 function loaded(t) { loader.classList.add('off'); $('#ui').removeAttribute('aria-busy'); $('#go').disabled = false; live(t); }
-function reset() { if (screen !== 'garage') drivers(mine(def)); run.car.K = specOf(shown); run.hunt = state === 'play' && save.set.beast === '1' && !!view.beast; hunted(false); sound.uneat(); backT = slainT = 0; warned = false; resetRun(run); $('#speed').classList.remove('slow'); run.assist = +save.set.assist; view.reset(); acc = 0; rec = []; since = 0; tipStep = tipT = 0; $('#tip').classList.remove('on'); $('#say').classList.remove('on'); Object.assign(prev, { x: run.car.x, z: run.car.z, h: run.car.h }); hud(true); }
+function reset() { if (screen !== 'garage') drivers(mine(def)); run.car.K = specOf(shown); run.hunt = state === 'play' && save.set.beast === '1' && !!view.beast; sound.uneat(); slainT = 0; resetRun(run); $('#speed').classList.remove('slow'); run.assist = +save.set.assist; view.reset(); acc = 0; rec = []; since = 0; tipStep = tipT = 0; $('#tip').classList.remove('on'); $('#say').classList.remove('on'); Object.assign(prev, { x: run.car.x, z: run.car.z, h: run.car.h }); hud(true); }
 function begin(id) { sound.start(); load(id); save.at = id; store(); show(null); state = 'play'; input.rest(); body.className = 'play' + (touchy ? ' touchy' : ''); reset(); const b = save.best[id]; ghost = def.intro && b?.ghost ? { d: b.ghost, at: { i: course.start }, o: {} } : null; $('#litof').textContent = course.lanterns.length; if (!def.intro) say(def.name, `${CARS[shown].name}, rank ${GRADES[shown]}`); }
 function restart() { begin(def.id); }
 function pause() { if (state !== 'play' || run.done) return; state = 'pause'; show('pause'); body.classList.remove('play'); sound.hold(true); }
@@ -72,24 +72,19 @@ function fill(keep) {
 $('#garage').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled) return; sound.start(); if (b.dataset.car) { drivers(+b.dataset.car); run.car.K = specOf(shown); sound.play('ui'); fill(`[data-car="${shown}"]`); } else if (b.dataset.k) { save.looks[shown][b.dataset.k] = +b.dataset.i; drivers(shown, true); sound.play('ui'); fill(`[data-k=${b.dataset.k}][data-i="${b.dataset.i}"]`); } else return; store(); });
 
 // ---- Rattlejaw ----
-let lair = null, cued = 0, backT = 0, slainT = 0, warned = false, foot = 0;
-const hunted = on => body.classList.toggle('hunted', on);
-/** The strip at the top: how you stand against the bronze time, and how many lanterns are left to kill it. */
-function huntHud() {
-  // his feet shake the picture when he is right behind you
-  const b = run.beast; if (b && !run.slain && b.gap < 16) { const st = Math.floor(b.walked / 3); if (st !== foot) { foot = st; view.shake = Math.max(view.shake, .10 * (1 - b.gap / 16)); } }
-  if (!body.classList.contains('hunted')) return; const l = run.late, n = needed(course) - run.lit.reduce((a, v) => a + (v > 0), 0);
-  text('#hlate', l > 0 ? `${l.toFixed(1)} s behind bronze` : `${(-l).toFixed(1)} s ahead of bronze`); tf('#hbar', `scaleX(${clamp((l + RULES.lead) / (RULES.lead + RULES.late), 0, 1).toFixed(3)})`); $('#hunt').classList.toggle('bad', l > 0); text('#hneed', `${n} more lantern${n === 1 ? '' : 's'} to kill Rattlejaw`);
+let lair = null, cued = 0, slainT = 0, foot = 0;
+/** His feet shake the picture when he is right behind you. Nothing on screen counts for him: you hear him, or you look. */
+function stomp() {
   $('#speed').classList.toggle('slow', run.slowT > 0);
-  if (l > 0 && !warned) { warned = true; say('You are behind bronze', `${RULES.late} seconds behind and it has you`); } if (l < -2) warned = false;
+  const b = run.beast; if (b && !run.slain && b.gap < 20) { const st = Math.floor(b.walked / 3); if (st !== foot) { foot = st; view.shake = Math.max(view.shake, .12 * (1 - b.gap / 24)); } }
 }
 /** Caught. The car is set straight on the road, and everything after that is the animation from Blender, measured from the car. */
 // Only the game's own Calm choice skips the scene. A device that asks for less motion still gets it, with a steady camera.
 const tame = () => save.set.motion === 'calm';
 function die() {
-  state = 'dead'; since = 0; cued = 0; ghost = null; body.classList.remove('play'); hunted(false); $('#tip').classList.remove('on'); $('#say').classList.remove('on');
+  state = 'dead'; since = 0; cued = 0; ghost = null; body.classList.remove('play'); $('#tip').classList.remove('on'); $('#say').classList.remove('on');
   const p = run.pos, room = Math.max(0, p.half - 2.4), d = clamp(p.d, -room, room); lair = { ...placeAt(course, p.s, d), side: d > 0 ? -1 : 1, from: { x: run.car.x, z: run.car.z, h: run.car.h } };
-  $('#dnote').textContent = `You fell ${RULES.late} seconds behind the bronze time. The finish was ${Math.round(course.finish - p.s)} metres away.`; if (!tame()) sound.eat(view.beast.info.cue);
+  $('#dnote').textContent = `You were too slow. The finish was ${Math.round(course.finish - p.s)} metres away.`; if (!tame()) sound.eat(view.beast.info.cue);
 }
 
 // ---- what the rules report ----
@@ -107,17 +102,17 @@ function event(type, d) {
   if (type === 'out') { view.sparks.burst(run.car.x, run.pos.y + 1.6, run.car.z, 34, 5, { vx: run.car.u * Math.sin(run.car.h) * .6, vz: run.car.u * Math.cos(run.car.h) * .6, life: .9 }); keptT = 0; if (d.pot > 20 || d.n) say(d.why === 'wall' ? 'Blown out' : d.why === 'spin' ? 'Spun out' : 'Flame lost', `${fmt(d.pot)} points gone${d.n ? `, ${d.n} lantern${d.n > 1 ? 's' : ''} dark again` : ''}`); }
   if (type === 'hit') { view.shake = Math.min(.5, view.shake + d.hit * .05); view.sparks.burst(d.x, run.pos.y + .45, d.z, Math.min(30, 5 + d.hit * 4), 2 + d.hit * .5, { vx: run.car.u * Math.sin(run.car.h) * .5, vz: run.car.u * Math.cos(run.car.h) * .5, g: 11, floor: run.pos.y + .03 }); }
   if (type === 'gutter') note('Gutter hook!');
-  if (type === 'wake') { hunted(true); say('Something is behind you', input.kind === 'touch' ? 'Stay ahead of the bronze time' : 'Stay ahead of the bronze time. Hold C to look.'); }
+  if (type === 'wake') { say('Something is behind you', input.kind === 'touch' ? 'Do not slow down' : 'Do not slow down. Hold C to look.'); }
   if (type === 'scare') view.punch = .8;
   if (type === 'toss') say(d.kind === 'sign' ? 'Milepost!' : 'Crate!', 'Steer round it');
   if (type === 'smash') { say('Slowed down', `for ${RULES.slow} seconds`); view.shake = .4; view.sparks.burst(d.x, d.y + .8, d.z, 40, 6, { vx: d.vx * .6, vz: d.vz * .6, g: 9, life: .9, floor: d.y + .03 }); }
-  if (type === 'slain') { hunted(false); slainT = 2.6; say('Rattlejaw is dead', 'The lanterns burned it'); view.punch = 1; }
+  if (type === 'slain') { slainT = 2.6; say('Rattlejaw is dead', 'The lanterns burned it'); view.punch = 1; }
   if (type === 'caught' && state === 'play') die();
   if (type === 'finish' && state === 'play') finish();
 }
 const burst = i => { const l = course.lanterns[i]; view.sparks.burst(l.lx, l.ly, l.lz, 16, 2.4, { g: 2.5, life: .8, size: .028 }); };
 function finish() {
-  state = 'result'; since = 0; body.classList.remove('play'); hunted(false); const b = save.best[def.id], first = !b, better = first || run.score > b.score, medal = Math.max(run.medal, b?.medal || 0);
+  state = 'result'; since = 0; body.classList.remove('play'); const b = save.best[def.id], first = !b, better = first || run.score > b.score, medal = Math.max(run.medal, b?.medal || 0);
   if (better && !autopilot) save.best[def.id] = { score: run.score, lit: run.litCount, of: course.lanterns.length, time: run.time, medal, ...(def.intro && { ghost: rec }) }; else if (b) b.medal = medal; store();
   $('#rname').textContent = def.name; $('#rscore').textContent = fmt(run.score); const nx = def.medals[run.medal];
   $('#medal').innerHTML = `<i class="md md${run.medal}"></i> ${['No medal', 'Bronze', 'Silver', 'Gold'][run.medal]}`; $('#rnote').textContent = (first ? '' : better ? `New best, up ${fmt(run.score - b.score)}. ` : `Your best is ${fmt(b.score)}. `) + (run.litCount === course.lanterns.length ? 'Every lantern is lit!' : nx ? `${['Bronze', 'Silver', 'Gold'][run.medal]} is ${fmt(nx)}.` : '');
@@ -168,10 +163,10 @@ function tick(dt) {
     if (state === 'menu' && run.done && (since += dt) > 5) { reset(); demo = makeDriver({ g: 8.5 }); } if (state === 'result') since += dt; }
   const k = acc / DT, pose = { x: prev.x + (run.car.x - prev.x) * k, z: prev.z + (run.car.z - prev.z) * k, h: prev.h + wrap(run.car.h - prev.h) * k }; let g = null;
   if (ghost && playing && save.set.ghost === '1') { const f = run.t * 20, i = Math.floor(f) * 3, d = ghost.d; if (i + 5 < d.length) { const u = f % 1, L = q => d[i + q] + (d[i + 3 + q] - d[i + q]) * u; g = { x: L(0) / 50, z: L(1) / 50, h: d[i + 2] / 500 + wrap((d[i + 5] - d[i + 2]) / 500) * u }; locate(course, g.x, g.z, ghost.at.i, ghost.at, 14); if (Math.hypot(course.x[ghost.at.i] - g.x, course.z[ghost.at.i] - g.z) > 14) locate(course, g.x, g.z, 0, ghost.at, course.n); g.y = ghost.at.y; } }
-  if (playing && held.back) backT = Math.max(backT, .45); else backT -= dt; const back = playing && backT > 0; body.classList.toggle('back', back);
+  const back = playing && !!held.back; body.classList.toggle('back', back);
   view.calm = calm(); view.frame(run, pose, state === 'pause' ? 0 : dt, { mode: state === 'result' ? (since > .7 ? 'finale' : 'chase') : back ? 'back' : 'chase', since: since - .7, ghost: g, brake, frozen: state === 'pause', beast: behind(state === 'pause' ? 0 : dt) });
   sound.beast(playing && run.beast && !run.slain ? closeness() : null, run.beast?.walked);
-  const heat = run.alive ? run.heat : 0; sound.drive(run, state !== 'play'); sound.music(state === 'result' ? .3 : heat, state === 'menu'); if (playing) { hud(dt); huntHud(); lesson(dt); }
+  const heat = run.alive ? run.heat : 0; sound.drive(run, state !== 'play'); sound.music(state === 'result' ? .3 : heat, state === 'menu'); if (playing) { hud(dt); stomp(); lesson(dt); }
 }
 const closeness = () => clamp(1 - (run.beast.gap - 4) / 38, 0, 1);
 function behind(dt) {

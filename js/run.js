@@ -9,8 +9,8 @@ export const RULES = {
   blow: 6,                             // metres a second into a wall that blows it out
   need: [0, 0.38, 0.66],                 // flame needed for low, tall and sky lanterns
   maxMult: 8,
-  wake: 4, late: 3, catch: 3.4, lead: 8, // the chase: seconds before it wakes, how many seconds behind the bronze time it runs, metres at which it has you, and the lead (seconds) that empties the bar
-  scare: [9, 19], close: 6.5, stay: 2.4, // now and then it rushes up this close for this long, and lets you go
+  wake: 4, late: 3, catch: 7, // the chase: seconds before it wakes, how many seconds behind the bronze time it runs, and how close behind (metres, middle to middle) it eats you
+  scare: [9, 19], close: 12, stay: 2.4, // now and then it rushes up this close for this long. Keep moving and it falls back; slow down and it has you
   toss: [8, 15], fly: 1.15, slow: 3,     // it throws things over you: seconds between throws, seconds in the air, seconds you are slowed for if you hit one
   gift: .3, beat: .6,                    // seconds every lantern buys you, and the share of the lanterns that finishes it off
 };
@@ -116,13 +116,14 @@ function chase(run) {
   if (lit >= needed(c)) { run.slain = true; emit(run, 'slain'); return; }
   // where he really is on the clock
   const T = run.t - run.gift - RULES.late; let q = Math.min(c.n - 2, Math.floor(run.truth)); while (q < c.n - 2 && c.par[q + 1] <= T) q++; while (q > c.start && c.par[q] > T) q--; run.truth = q + clamp((T - c.par[q]) / (c.par[q + 1] - c.par[q] || 1), 0, 1);
-  const b = run.beast, dead = run.truth > s - RULES.catch;
-  // a rush to frighten you: right up to the bumper, then he lets go
+  const b = run.beast, late = run.truth > s - RULES.catch, prey = b.gap < 22 && run.car.speed < 3;
+  // almost stopped right in front of him: he pounces
+  // a rush to frighten you: right up to the bumper, then he lets go, unless you slow down
   b.scare = Math.max(0, b.scare - DT); run.scareT -= DT; if (run.scareT <= 0) { run.scareT = rnd(run, ...RULES.scare); if (s < c.finish - 60) { b.scare = RULES.stay; b.s = Math.max(b.s, s - 55); emit(run, 'scare'); } }
-  const want = dead ? s : b.scare ? Math.max(run.truth, s - RULES.close) : run.truth, go = !dead && b.s > s - 5 ? 0 : clamp((want - b.s) * 6, 2, 50) * DT;
+  const want = late || prey ? s : b.scare ? Math.max(run.truth, s - RULES.close) : run.truth, go = clamp((want - b.s) * 6, b.scare ? 5 : 2, prey ? 14 : 50) * DT;
   b.s += go; b.walked += go; b.gap = s - b.s; b.near = Math.min(b.near, b.gap); b.d += (run.pos.d * Math.max(0, 1 - b.gap / 30) - b.d) * DT * 1.5;
   run.tossT -= DT; if (run.tossT <= 0) { run.tossT = rnd(run, ...RULES.toss); toss(run); }
-  if (dead && b.gap < RULES.catch + 1) { if (run.alive) blowOut(run, 'caught'); run.caught = run.done = true; run.time = run.t; run.litCount = 0; for (const v of run.lit) if (v === 2) run.litCount++; run.medal = 0; run.score = Math.round(run.score); emit(run, 'caught'); }
+  if (b.gap < RULES.catch) { if (run.alive) blowOut(run, 'caught'); run.caught = run.done = true; run.time = run.t; run.litCount = 0; for (const v of run.lit) if (v === 2) run.litCount++; run.medal = 0; run.score = Math.round(run.score); emit(run, 'caught'); }
 }
 /** He throws a crate or a milepost over the car. It lands on the road ahead, near your line, with time to steer round it. */
 function toss(run) {
