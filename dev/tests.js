@@ -19,7 +19,7 @@ export function course(id, o = {}) {
   const def = COURSES.find(c => c.id === id), run = makeRun(buildCourse(def), o), D = makeDriver(o), ev = {}, log = []; run.onEvent = (t, d) => { ev[t] = (ev[t] || 0) + 1; if (o.log) log.push([+run.t.toFixed(1), Math.round(run.pos.s), t, JSON.stringify(d).slice(0, 60)]); };
   let hash = 0, n = 0; while (!run.done && run.t < 200 && n++ < 240 * 210) { stepRun(run, drive(D, run, DT)); if (o.trace && n % 60 === 0) log.push([+run.t.toFixed(2), Math.round(run.pos.s), 'v' + run.car.speed.toFixed(1), 'b' + deg(run.car.beta).toFixed(0), 'd' + run.pos.d.toFixed(1), 'st' + D.inp.steer.toFixed(2), 'h' + run.heat.toFixed(2), 'k' + (run.course.k[run.pos.i] * 100).toFixed(1)].join(' ')); }
   const c = run.car; hash = [c.x, c.z, c.h, run.score].join();
-  return { id, done: run.done, t: +run.t.toFixed(1), score: run.score, medal: run.medal, lit: run.litCount, of: run.course.lanterns.length, bestMult: run.bestMult, blown: run.blown, hits: run.hits, walls: run.walls, chain: +run.bestChainT.toFixed(1), len: run.course.n, caught: run.caught, near: run.beast && Math.round(run.beast.near), ev, hash, log };
+  return { id, done: run.done, t: +run.t.toFixed(1), score: run.score, medal: run.medal, lit: run.litCount, of: run.course.lanterns.length, bestMult: run.bestMult, blown: run.blown, hits: run.hits, late: +run.late.toFixed(1), smash: ev.smash || 0, slain: run.slain, chain: +run.bestChainT.toFixed(1), len: run.course.n, caught: run.caught, near: run.beast && Math.round(run.beast.near), ev, hash, log };
 }
 window.T = { P, park, beginner, course, COURSES, buildCourse, closest, deg };
 
@@ -59,10 +59,16 @@ export function all() {
   ok('one road each for E, D, C, B and A, and the rest are S', COURSES.map(c => GRADES[c.rank]).join('') === 'EDCBASSSSS'); ok('you may take a worse car, never a better one', carFor({ rank: 3 }) === 3 && carFor({ rank: 3 }, 1) === 1 && carFor({ rank: 1 }, 4) === 1 && carFor({ rank: 3 }, 'x') === 3); const bad = checked([{ paint: 99, wing: 'x', trim: 2 }, null]); ok('damaged saved looks are repaired', bad.length === 6 && bad[0].paint === CARS[0].look.paint && bad[0].trim === 2 && bad.every(o => LOOKS.every(([k, , l]) => l[o[k]])));
   // the chase
   const still = makeRun(buildCourse(COURSES[1]), { hunt: true }); for (let i = 0; i < 240 * 40 && !still.done; i++) stepRun(still, { steer: 0, throttle: i < 480 ? .6 : 0, brake: 0, hand: 0 }); ok('stop on the road and Rattlejaw gets you', still.caught && still.t > 8 && still.medal === 0, still.t.toFixed(1) + ' s');
-  const calm = makeRun(buildCourse(COURSES[1])); for (let i = 0; i < 240 * 40; i++) stepRun(calm, { steer: 0, throttle: i < 480 ? .6 : 0, brake: 0, hand: 0 }); ok('but not with the chase turned off', !calm.caught && !calm.beast);
-  // walls: drive flat out into the side again and again
-  const ram = (hunt, n = 60) => { const r = makeRun(buildCourse(COURSES[1]), { hunt, spec: specOf(1) }), at = []; r.onEvent = (e, d) => { if (e === 'wall') at.push(+r.t.toFixed(1)); }; let side = 1; for (let i = 0; i < 240 * n && !r.done; i++) { if (r.wallT > .7) side = -Math.sign(r.pos.d) || 1; stepRun(r, { steer: clampS(side * .5 - (r.car.h - r.pos.h)), throttle: .8, brake: 0, hand: 0 }); } return { r, at }; }, clampS = v => Math.max(-1, Math.min(1, v));
-  const W = ram(true); ok('two walls are forgiven, the third brings Rattlejaw at once', W.at.length === 3 && W.r.caught && W.r.t - W.at[2] < 2.5, `${W.at.join(' ')}, caught at ${W.r.t.toFixed(1)} s`); ok('walls do not count with the chase off', ram(false, 20).r.walls === 0);
+  const calm = makeRun(buildCourse(COURSES[1])); for (let i = 0; i < 240 * 40; i++) stepRun(calm, { steer: 0, throttle: i < 480 ? .6 : 0, brake: 0, hand: 0 }); ok('but not with the chase turned off', !calm.caught && !calm.beast && !calm.things.length);
+  // walls never kill, however many: only the clock does
+  const sit = (hunt, set = () => { }) => { const r = makeRun(buildCourse(COURSES[1]), { hunt, spec: specOf(1) }), ev = {}; let when = 0; r.onEvent = e => { ev[e] = (ev[e] || 0) + 1; }; for (let i = 0; i < 240 * 60 && !r.done; i++) { stepRun(r, { steer: 0, throttle: i < 480 ? .8 : 0, brake: 0, hand: 0 }); if (!when && r.late > 2.5) when = r.t; set(r, i); } return { r, ev, when }; };
+  const slow = sit(true); ok('he has you once you are three seconds behind bronze, not before', slow.r.caught && slow.when > 0 && slow.r.t < slow.when + 1.5, `2.5 s behind at ${slow.when.toFixed(1)}, caught at ${slow.r.t.toFixed(1)}`);
+  const ahead = sit(true, r => { r.gift = 500; }); ok('his rushes come close but never eat you', !ahead.r.caught && ahead.ev.scare > 1 && ahead.r.beast.near < 8, `${ahead.ev.scare} rushes, closest ${ahead.r.beast.near.toFixed(1)} m`);
+  const lamps = sit(true, (r, i) => { if (i > 240 * 5 && i % 15 === 0) { const q = r.lit.findIndex(v => !v); if (q >= 0) r.lit[q] = 1; } }); ok('enough lanterns kill him', lamps.r.slain && lamps.ev.slain === 1 && !lamps.r.caught);
+  const over = sit(true, r => { r.gift = -900; }); ok('far too late still catches you cleanly', over.r.caught && Number.isFinite(over.r.beast.s) && Number.isFinite(over.r.truth));
+  // what he throws
+  const th = makeRun(buildCourse(COURSES[1]), { hunt: true, spec: specOf(1) }), evs = {}; let v0 = 0, v1 = 0; th.onEvent = (e, d) => { evs[e] = (evs[e] || 0) + 1; if (e === 'smash') v1 = Math.hypot(th.car.u, th.car.v); }; const Dt = makeDriver({ grip: true }); for (let i = 0; i < 240 * 40 && !th.done && !v1; i++) { const q = th.things[0]; if (q && q.t > 1.2 && !q.hit) { q.x = th.car.x + Math.sin(th.car.h) * 2; q.z = th.car.z + Math.cos(th.car.h) * 2; } v0 = th.car.speed; stepRun(th, drive(Dt, th, DT)); }
+  ok('hitting a crate or sign slows you for a while', evs.toss > 0 && evs.smash === 1 && v1 < v0 * .8 && th.slowT > 2.9, `${(v0 * 3.6).toFixed(0)} to ${(v1 * 3.6).toFixed(0)} km/h`);
   // same inputs, same run
   const h1 = course('yard').hash, h2 = course('yard').hash; ok('same inputs give exactly the same run', h1 === h2, h1);
   // courses
@@ -73,7 +79,7 @@ export function all() {
     const b = course(d.id, { keys: true, hunt: true, spec: specOf(d.rank || 0) }); ok(`${d.name}: a steady driver in the right car gets away from Rattlejaw`, b.done && !b.caught && b.medal >= 1, `${b.t} s, medal ${b.medal}, closest ${b.near} m`);
     const s = course(d.id, { keys: true, delay: .25 }); ok(`${d.name}: and one who reacts a quarter of a second late`, s.done, `${s.t} s, ${s.score} points, medal ${s.medal}, ${s.lit} lit, ${s.blown} blown out, ${s.hits} touches`);
     const u = course(d.id, { keys: true, assist: 0 }); ok(`${d.name}: it can be finished with the driving help off`, u.done, `${u.t} s, ${u.score} points, medal ${u.medal}, ${u.blown} blown out, ${u.ev.rescue || 0} rescues`);
-    const f = course(d.id, { grip: true }); ok(`${d.name}: careful driving finishes but wins nothing`, f.done && f.score < d.medals[0], `${f.t} s, ${f.score} points`);
+    const f = course(d.id, { grip: true }); ok(`${d.name}: careful driving finishes but is worth bronze at most`, f.done && f.score < d.medals[0] && f.medal < 2, `${f.t} s, ${f.score} points`);
   }
   return out;
 }

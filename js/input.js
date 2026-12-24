@@ -1,8 +1,8 @@
 // Keyboard, gamepad and touch, all turned into the same four controls.
-const KEYS = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', Space: 'h', ShiftLeft: 'h' };
+const KEYS = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', Space: 'h', ShiftLeft: 'h', KeyC: 'c' };
 export class Input {
   constructor(on) {
-    this.on = on; this.k = {}; this.t = {}; this.out = { steer: 0, throttle: 0, brake: 0, hand: 0 }; this.kind = 'key'; this.pad = [];
+    this.on = on; this.k = {}; this.t = {}; this.out = { steer: 0, throttle: 0, brake: 0, hand: 0, back: 0 }; this.kind = 'key'; this.pad = [];
     addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey) return; const typing = e.target.matches?.('input,select'); const a = KEYS[e.code]; if (a && !typing) { this.k[a] = 1; if (on.playing()) e.preventDefault(); } this.kind = 'key'; if (!e.repeat) on.key(e.code, e); });
     addEventListener('keyup', e => { const a = KEYS[e.code]; if (a) this.k[a] = 0; }); addEventListener('blur', () => { this.k = {}; this.t = {}; on.blur(); });
   }
@@ -18,12 +18,12 @@ export class Input {
     el.addEventListener('contextmenu', e => e.preventDefault());
   }
   read() {
-    const o = this.out, k = this.k, t = this.t; let s = (k.l ? 1 : 0) - (k.r ? 1 : 0), g = k.g ? 1 : 0, b = k.b ? 1 : 0, h = k.h ? 1 : 0;
+    const o = this.out, k = this.k, t = this.t; let s = (k.l ? 1 : 0) - (k.r ? 1 : 0), g = k.g ? 1 : 0, b = k.b ? 1 : 0, h = k.h ? 1 : 0, c = k.c || t.c ? 1 : 0;
     if (this.kind === 'touch') { s = s || t.s || 0; b = b || t.b || 0; h = h || t.h || 0; g = g || (this.armed && !b ? 1 : 0); }
     const p = [...(navigator.getGamepads?.() || [])].find(q => q && q.connected);
     if (p) { const x = p.axes[0] || 0, dz = Math.abs(x) < .1 ? 0 : (x - Math.sign(x) * .1) / .9, B = i => p.buttons[i]?.value || 0; const pg = Math.max(B(7), 0), pb = B(6); if (dz || pg || pb || p.buttons.some(q => q.pressed)) this.kind = 'pad';
-      s = s || -Math.sign(dz) * Math.abs(dz) ** 1.3 || (B(15) ? -1 : B(14) ? 1 : 0); g = Math.max(g, pg); b = Math.max(b, pb); h = Math.max(h, B(0), B(5));
+      s = s || -Math.sign(dz) * Math.abs(dz) ** 1.3 || (B(15) ? -1 : B(14) ? 1 : 0); g = Math.max(g, pg); b = Math.max(b, pb); h = Math.max(h, B(0), B(5)); c = c || B(1) || B(4) ? 1 : 0;
       p.buttons.forEach((q, i) => { if (q.pressed && !this.pad[i]) this.on.pad(i); this.pad[i] = q.pressed; }); }
-    o.steer = s; o.throttle = g; o.brake = b; o.hand = h; return o;
+    o.steer = s; o.throttle = g; o.brake = b; o.hand = h; o.back = c; return o;
   }
 }

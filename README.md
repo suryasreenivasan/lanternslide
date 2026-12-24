@@ -15,6 +15,7 @@ A 3D drifting game for the browser, set at night.
 | Go | ↑ or W | Right trigger | Drives itself |
 | Steer | ← → or A D | Left stick | Drag on the left |
 | Handbrake | Space | A | Button |
+| Look behind | C | B or left bumper | Button |
 | Brake, reverse | ↓ or S | Left trigger | Button |
 | Restart | R | Y | ↺ |
 | Pause | Esc | Start | II |
@@ -38,9 +39,14 @@ In the garage you can paint all six cars and change the pattern, wheels and wing
 
 ## Rattlejaw
 
-A few seconds into every road, something starts following you: a dead saloon car on twelve legs, with its bonnet for a mouth. The mirror at the top shows it. It is quick, and it never falls far behind. Slow down or stop and it catches you. Sliding with the flame lit holds it back a little.
+A few seconds into every road, something starts following you: a dead saloon car on twelve legs, with its bonnet for a mouth. **It runs three seconds behind the bronze time. If it reaches you, it eats you.** The strip at the top shows how far ahead of bronze you are. Hold **C** to look behind you.
 
-**Hit the walls three times and it comes straight for you.** The three marks under the mirror count the hits. Gentle brushes do not count. On the practice road it only wakes near the end.
+- **Lanterns hurt it.** Every lantern you light drives it back 0.3 seconds. Light 60% of the lanterns on a road and it dies.
+- Now and then it rushes right up behind you, only to frighten you. You will hear its feet.
+- It throws crates and mileposts over the car. Hit one and you are slow for three seconds.
+- On the practice road it only wakes near the end.
+
+Finishing inside the bronze time always earns at least a bronze medal.
 
 When it catches you it tears the roof off your car, lifts you out and eats you, there on the road. Settings can turn the chase off, and the Calm motion setting skips the scene. On a device set to reduce motion it plays with a steady camera.
 

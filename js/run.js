@@ -9,8 +9,10 @@ export const RULES = {
   blow: 6,                             // metres a second into a wall that blows it out
   need: [0, 0.38, 0.66],                 // flame needed for low, tall and sky lanterns
   maxMult: 8,
-  wake: 4, catch: 3.4, lost: 46,         // the chase: seconds before it wakes, metres at which it has you, and the furthest it ever falls behind
-  bump: 1.6, walls: 3, pounce: 48,       // a hit this hard counts (brushing past does not), this many and it comes for you, at this speed
+  wake: 4, late: 3, catch: 3.4, lead: 8, // the chase: seconds before it wakes, how many seconds behind the bronze time it runs, metres at which it has you, and the lead (seconds) that empties the bar
+  scare: [9, 19], close: 6.5, stay: 2.4, // now and then it rushes up this close for this long, and lets you go
+  toss: [8, 15], fly: 1.15, slow: 3,     // it throws things over you: seconds between throws, seconds in the air, seconds you are slowed for if you hit one
+  gift: .3, beat: .6,                    // seconds every lantern buys you, and the share of the lanterns that finishes it off
 };
 /** How far the flame reaches. A bigger flame lights lanterns further away. */
 export const reach = heat => 4.7 + 6.3 * heat;
@@ -24,7 +26,7 @@ export function resetRun(run) {
   placeCar(run.car, c.x[s], c.z[s], c.h[s]);
   run.lit.fill(0);                       // 0 dark, 1 lit but not kept, 2 kept
   Object.assign(run, { t: 0, step: 0, going: false, done: false, idx: s, far: s, next: 0, gate: 0, heat: 0, breath: 0, alive: false, sliding: false, side: 0, sideT: 0, slideT: 0,
-    mult: 1, links: 0, chainLit: 0, pot: 0, score: 0, bestChain: 0, bestMult: 1, bestAngle: 0, chainT: 0, bestChainT: 0, lost: 0, blown: 0, hook: 0, hookT: 0, beast: null, caught: false, gap: 9, gapSide: 0, scrape: 0, hits: 0, walls: 0, wallT: 0, pounce: false, wrongT: 0, stuck: 0 });
+    mult: 1, links: 0, chainLit: 0, pot: 0, score: 0, bestChain: 0, bestMult: 1, bestAngle: 0, chainT: 0, bestChainT: 0, lost: 0, blown: 0, hook: 0, hookT: 0, beast: null, caught: false, gap: 9, gapSide: 0, scrape: 0, hits: 0, late: 0, gift: 0, slain: false, burn: 0, truth: s, scareT: 11, tossT: 7, slowT: 0, things: [], seed: c.def.seed * 7919 % 2147483647, wrongT: 0, stuck: 0 });
   locate(c, run.car.x, run.car.z, s, run.pos, 12);
 }
 const emit = (run, type, data) => { if (run.onEvent) run.onEvent(type, data || {}); };
@@ -59,7 +61,8 @@ export function stepRun(run, input) {
   if (hook && run.alive) { run.hookT += DT; if (run.hookT > .3 && run.hookT - DT <= .3) { const pts = 200 * run.mult; run.pot += pts; run.heat = Math.min(1, run.heat + .06); emit(run, 'gutter', { pts }); } } else run.hookT = Math.max(0, run.hookT - DT * .5);
   const g = c.g[p.i]; env.slope[0] = -g * Math.cos(rel); env.slope[1] = g * Math.sin(rel);
   env.assist = run.assist; env.dragOff = off;
-  const inp = run.done ? { steer: input.steer, throttle: 0, brake: .5, hand: 0 } : input;
+  if (run.slowT > 0) input = { ...input, throttle: input.throttle * .45 };
+  const inp = run.done ? { steer: input.steer, throttle: 0, brake: car.u > 1.6 ? .5 : 0, hand: car.u > 1.6 ? 0 : 1 } : input;
   stepCar(car, inp, env, DT);
   run.step++; if (run.going && !run.done) run.t = run.t + DT;
 
@@ -88,12 +91,10 @@ export function stepRun(run, input) {
       car.u += (J * nf + Jt * tf) / K.mass; car.v += (J * nl + Jt * tl) / K.mass; car.r += (J * arm * .55 + Jt * armT * .4) / K.inertia;
       const hit = -vn; run.scrape = .12;
       if (hit > .5) { run.hits++; emit(run, 'hit', { hit, x: car.x + dx * s2 + dy * c2, z: car.z + dx * c2 - dy * s2, side: sd }); }
-      if (hit > RULES.bump && run.wallT <= 0 && run.hunt && c.def.pace && run.going && !run.done && !run.pounce && (run.beast || !c.def.wakes)) { run.walls++; run.pounce = run.walls >= RULES.walls; emit(run, 'wall', { n: run.walls, left: RULES.walls - run.walls }); }
-      if (hit > .5) run.wallT = .8;
       if (hit > RULES.blow) blowOut(run, 'wall'); else if (hit > 1 && run.alive) run.heat = Math.max(.05, run.heat - hit * .025);
     }
   }
-  run.scrape = Math.max(0, run.scrape - DT); run.wallT = Math.max(0, run.wallT - DT);
+  run.scrape = Math.max(0, run.scrape - DT);
 
   if (run.done || !run.going) { run.sliding = false; return; }
   rules(run); chase(run); if (run.done) return;
@@ -102,14 +103,38 @@ export function stepRun(run, input) {
   if (run.stuck > 1.6) { run.stuck = 0; rescue(run); emit(run, 'rescue'); }
 }
 
-/** Rattlejaw follows the road at a set pace. It never quite loses you and it closes on anyone slow. The flame bothers it: while you slide it holds back. Hit the walls too often and it stops playing. */
+/** How many lanterns finish Rattlejaw off on this road. */
+export const needed = c => Math.ceil(c.lanterns.length * RULES.beat);
+const rnd = (run, a = 0, b = 1) => { run.seed = run.seed * 48271 % 2147483647; return a + (b - a) * run.seed / 2147483647; };   // same inputs, same run
+/** Rattlejaw runs three seconds behind the bronze time. If he reaches you he eats you. Every lantern you light buys time and burns him, and enough of them kill him. */
 function chase(run) {
-  const c = run.course, pace = c.def.pace; if (!pace || !run.hunt || run.done) return;
-  if (!run.beast) { if (!run.pounce && (c.def.wakes ? run.pos.s < c.def.wakes : run.t < RULES.wake)) return; run.beast = { s: run.pos.s - 44, v: 0, d: 0, gap: 44, near: 44, walked: 0 }; emit(run, 'wake'); }
-  const b = run.beast, gap = run.pos.s - b.s, want = run.pounce ? RULES.pounce : pace * (gap > 32 ? 1.5 : gap > 18 ? 1.15 : gap > 9 ? 1 : .86) * (run.alive && run.sliding ? .87 : 1);
-  b.v += (want - b.v) * Math.min(1, DT * (run.pounce ? 5 : 1.6)); const go = Math.max(b.v * DT, gap - RULES.lost); b.s += go; b.walked += b.v * DT; b.gap = run.pos.s - b.s; b.near = Math.min(b.near, b.gap);
-  b.d += (run.pos.d * Math.max(0, 1 - b.gap / 30) - b.d) * DT * 1.5;
-  if (b.gap < RULES.catch) { if (run.alive) blowOut(run, 'caught'); run.caught = run.done = true; run.time = run.t; run.litCount = 0; for (const v of run.lit) if (v === 2) run.litCount++; run.medal = 0; run.score = Math.round(run.score); emit(run, 'caught'); }
+  const c = run.course; if (!c.par || run.done) return; run.slowT = Math.max(0, run.slowT - DT);
+  const s = run.pos.s, i = Math.min(c.n - 2, Math.floor(s)); run.late = run.t - (c.par[i] + (c.par[i + 1] - c.par[i]) * (s - i)) - run.gift; if (!run.hunt) return;
+  things(run); if (run.slain) return;
+  if (!run.beast) { if (c.def.wakes ? s < c.def.wakes : run.t < RULES.wake) return; if (c.def.wakes) { run.gift += Math.max(0, run.late + 5); run.late = Math.min(run.late, -5); } run.beast = { s: s - 60, d: 0, gap: 60, near: 60, walked: 0, scare: 0 }; emit(run, 'wake'); }
+  let lit = 0; for (const v of run.lit) if (v) lit++; run.burn = Math.max(0, run.burn - DT);
+  if (lit >= needed(c)) { run.slain = true; emit(run, 'slain'); return; }
+  // where he really is on the clock
+  const T = run.t - run.gift - RULES.late; let q = Math.min(c.n - 2, Math.floor(run.truth)); while (q < c.n - 2 && c.par[q + 1] <= T) q++; while (q > c.start && c.par[q] > T) q--; run.truth = q + clamp((T - c.par[q]) / (c.par[q + 1] - c.par[q] || 1), 0, 1);
+  const b = run.beast, dead = run.truth > s - RULES.catch;
+  // a rush to frighten you: right up to the bumper, then he lets go
+  b.scare = Math.max(0, b.scare - DT); run.scareT -= DT; if (run.scareT <= 0) { run.scareT = rnd(run, ...RULES.scare); if (s < c.finish - 60) { b.scare = RULES.stay; b.s = Math.max(b.s, s - 55); emit(run, 'scare'); } }
+  const want = dead ? s : b.scare ? Math.max(run.truth, s - RULES.close) : run.truth, go = !dead && b.s > s - 5 ? 0 : clamp((want - b.s) * 6, 2, 50) * DT;
+  b.s += go; b.walked += go; b.gap = s - b.s; b.near = Math.min(b.near, b.gap); b.d += (run.pos.d * Math.max(0, 1 - b.gap / 30) - b.d) * DT * 1.5;
+  run.tossT -= DT; if (run.tossT <= 0) { run.tossT = rnd(run, ...RULES.toss); toss(run); }
+  if (dead && b.gap < RULES.catch + 1) { if (run.alive) blowOut(run, 'caught'); run.caught = run.done = true; run.time = run.t; run.litCount = 0; for (const v of run.lit) if (v === 2) run.litCount++; run.medal = 0; run.score = Math.round(run.score); emit(run, 'caught'); }
+}
+/** He throws a crate or a milepost over the car. It lands on the road ahead, near your line, with time to steer round it. */
+function toss(run) {
+  const c = run.course, s = Math.round(run.pos.s + Math.max(34, run.car.speed * 2.7)); if (s > c.finish - 25) return;
+  const room = c.w[s] / 2 - 1.3, d = clamp(run.pos.d + rnd(run, -3.5, 3.5), -room, room), h = c.h[s], b = run.beast, a = Math.max(0, Math.floor(b.s)), t = { kind: rnd(run) < .5 ? 'crate' : 'sign', s, x: c.x[s] + Math.cos(h) * d, y: c.y[s], z: c.z[s] - Math.sin(h) * d, h: h + rnd(run, -.4, .4), from: [c.x[a], c.y[a] + 2.5, c.z[a]], t: 0, hit: 0 };
+  run.things.push(t); emit(run, 'toss', t);
+}
+function things(run) {
+  const car = run.car, sh = Math.sin(car.h), ch = Math.cos(car.h);
+  for (const t of run.things) { t.t += DT; if (t.hit || t.t < RULES.fly) continue; const x = t.x - car.x, z = t.z - car.z;
+    if (Math.abs(x * sh + z * ch) < 2.5 && Math.abs(x * ch - z * sh) < 1.35) { t.hit = t.t; t.vx = car.u * sh + car.v * ch; t.vz = car.u * ch - car.v * sh; car.u *= .72; car.v *= .72; run.slowT = RULES.slow; emit(run, 'smash', t); } }
+  if (run.things.length && (run.things[0].s < run.pos.s - 25 || run.things[0].hit && run.things[0].t > run.things[0].hit + 1.6)) run.things.shift();
 }
 
 function rules(run) {
@@ -142,7 +167,7 @@ function rules(run) {
     if (run.lit[i] || l.s < p.s - 14 || run.heat < RULES.need[l.kind]) continue;
     const d = l.kind === 2 ? Math.abs(l.s - p.s) : Math.hypot(l.x - tx, l.z - tz) - .5, far = l.kind === 2 ? 2 : reach(run.heat);
     if (d < far) {
-      run.lit[i] = 1; run.chainLit++; const close = l.kind === 2 ? 1.5 : 1 + clamp((4.2 - d) / 2.6, 0, 1), pts = 120 * (1 + l.kind * .5) * close * run.mult;
+      run.lit[i] = 1; run.chainLit++; run.gift += RULES.gift; run.burn = .7; const close = l.kind === 2 ? 1.5 : 1 + clamp((4.2 - d) / 2.6, 0, 1), pts = 120 * (1 + l.kind * .5) * close * run.mult;
       run.pot += pts; run.heat = Math.min(1, run.heat + .015); emit(run, 'light', { i, close, pts, n: run.chainLit });
     }
   }
@@ -153,7 +178,7 @@ function rules(run) {
   if (p.s >= c.finish) {
     if (run.alive) { keep(run, 'finish'); endChain(run); }
     run.done = true; run.time = run.t; run.litCount = run.lit.reduce((a, b) => a + (b === 2), 0);
-    run.score = Math.round(run.score); run.medal = medalFor(c.def, run.score); emit(run, 'finish', { score: run.score });
+    run.score = Math.round(run.score); run.medal = Math.max(medalFor(c.def, run.score), c.par && run.late <= 0 ? 1 : 0); emit(run, 'finish', { score: run.score });
   }
 }
 export const medalFor = (def, score) => { let m = 0; def.medals.forEach((v, i) => { if (score >= v) m = i + 1; }); return m; };
