@@ -9,8 +9,8 @@ export const RULES = {
   blow: 6,                             // metres a second into a wall that blows it out
   need: [0, 0.38, 0.66],                 // flame needed for low, tall and sky lanterns
   maxMult: 8,
-  wake: 4, late: 3, catch: 7, // the chase: seconds before it wakes, how many seconds behind the bronze time it runs, and how close behind (metres, middle to middle) it eats you
-  scare: [9, 19], close: 12, stay: 2.4, // now and then it rushes up this close for this long. Keep moving and it falls back; slow down and it has you
+  wake: 4, late: 3, catch: 7, far: 34, pace: 10, claws: 7, // the chase: seconds before it wakes, how many seconds behind the bronze time it runs, and how close behind (metres, middle to middle) it eats you; it never drops further back than far, and never runs slower than pace (metres a second) until it is on your bumper; claws is its grip in a bend
+  scare: [9, 19], close: 13, stay: 3.4, // now and then it rushes up this close for this long. Keep moving and it falls back; slow down and it has you
   toss: [8, 15], fly: 1.15, slow: 3,     // it throws things over you: seconds between throws, seconds in the air, seconds you are slowed for if you hit one
   gift: .3, beat: .6,                    // seconds every lantern buys you, and the share of the lanterns that finishes it off
 };
@@ -111,7 +111,7 @@ function chase(run) {
   const c = run.course; if (!c.par || run.done) return; run.slowT = Math.max(0, run.slowT - DT);
   const s = run.pos.s, i = Math.min(c.n - 2, Math.floor(s)); run.late = run.t - (c.par[i] + (c.par[i + 1] - c.par[i]) * (s - i)) - run.gift; if (!run.hunt) return;
   things(run); if (run.slain) return;
-  if (!run.beast) { if (c.def.wakes ? s < c.def.wakes : run.t < RULES.wake) return; if (c.def.wakes) { run.gift += Math.max(0, run.late + 5); run.late = Math.min(run.late, -5); } run.beast = { s: s - 60, d: 0, gap: 60, near: 60, walked: 0, scare: 0 }; emit(run, 'wake'); }
+  if (!run.beast) { if (c.def.wakes ? s < c.def.wakes : run.t < RULES.wake) return; if (c.def.wakes) { run.gift += Math.max(0, run.late + 5); run.late = Math.min(run.late, -5); } run.beast = { s: s - 60, d: 0, gap: 60, near: 60, walked: 0, scare: 0, v: 14 }; emit(run, 'wake'); }
   let lit = 0; for (const v of run.lit) if (v) lit++; run.burn = Math.max(0, run.burn - DT);
   if (lit >= needed(c)) { run.slain = true; emit(run, 'slain'); return; }
   // where he really is on the clock
@@ -120,7 +120,11 @@ function chase(run) {
   // almost stopped right in front of him: he pounces
   // a rush to frighten you: right up to the bumper, then he lets go, unless you slow down
   b.scare = Math.max(0, b.scare - DT); run.scareT -= DT; if (run.scareT <= 0) { run.scareT = rnd(run, ...RULES.scare); if (s < c.finish - 60) { b.scare = RULES.stay; b.s = Math.max(b.s, s - 55); emit(run, 'scare'); } }
-  const want = late || prey ? s : b.scare ? Math.max(run.truth, s - RULES.close) : run.truth, go = clamp((want - b.s) * 6, b.scare ? 5 : 2, prey ? 14 : 50) * DT;
+  const want = late || prey ? s : Math.max(run.truth, s - (b.scare ? RULES.close : RULES.far)), v = run.car.speed;
+  // he runs as fast as you do, and a little more or less to close in or fall back. In a bend his legs only grip so well: he brakes for it and charges out of it
+  const at = clamp(Math.round(b.s), 0, c.n - 4), bend = Math.max(Math.abs(c.k[at]), Math.abs(c.k[at + 3])), hold = clamp(Math.sqrt(RULES.claws / Math.max(bend, .001)), 7, 45) * (1 + Math.max(0, b.gap - RULES.far) / 20) * (late ? 1.6 : b.scare ? 1.35 : 1);
+  const aim = clamp(v + (want - b.s) * 1.6, b.gap > 22 ? Math.max(RULES.pace, v * .75) : v * .75, prey ? 14 : v + 22);
+  b.v += clamp(Math.min(aim, hold) - b.v, -30 * DT, 22 * DT); const go = b.v * DT;
   b.s += go; b.walked += go; b.gap = s - b.s; b.near = Math.min(b.near, b.gap); b.d += (run.pos.d * Math.max(0, 1 - b.gap / 30) - b.d) * DT * 1.5;
   run.tossT -= DT; if (run.tossT <= 0) { run.tossT = rnd(run, ...RULES.toss); toss(run); }
   if (b.gap < RULES.catch) { if (run.alive) blowOut(run, 'caught'); run.caught = run.done = true; run.time = run.t; run.litCount = 0; for (const v of run.lit) if (v === 2) run.litCount++; run.medal = 0; run.score = Math.round(run.score); emit(run, 'caught'); }
