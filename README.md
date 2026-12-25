@@ -39,7 +39,7 @@ In the garage you can paint all six cars and change the pattern, wheels and wing
 
 ## Rattlejaw
 
-A few seconds into every road, something starts following you: a dead saloon car on twelve legs, with its bonnet for a mouth. **It runs three seconds behind the bronze time. If it gets right behind you, it eats you.** However far ahead you get, it keeps up with you. It has to slow down for bends, then charges on the straights. Nothing on the screen tells you how close it is. Listen for its feet, or hold **C** to look behind you.
+A few seconds into every road, something starts following you: a dead saloon car on twelve legs, with its bonnet for a mouth. **It runs three seconds behind the bronze time. If it gets right behind you, it eats you.** However far ahead you get, it is never more than 15 metres behind once it has caught up. It cannot stop as fast as you can, so every mistake lets it gain on you: hit a wall, spin or brake for a second, and it probably has you. Nothing on the screen tells you how close it is. Listen for its feet, or hold **C** to look behind you.
 
 - **Lanterns hurt it.** Every lantern you light drives it back 0.3 seconds. Light 60% of the lanterns on a road and it dies.
 - Now and then it rushes up close behind you. Keep moving and it falls back. Slow down and it has you.
