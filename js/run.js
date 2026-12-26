@@ -9,7 +9,7 @@ export const RULES = {
   blow: 6,                             // metres a second into a wall that blows it out
   need: [0, 0.38, 0.66],                 // flame needed for low, tall and sky lanterns
   maxMult: 8,
-  wake: 4, late: 3, catch: 6.5, far: 14, most: 15, push: .62, rise: .02, ease: .2, coast: 2, crawl: 6.5, // the chase: seconds before it wakes, how many seconds behind the bronze time it runs, and how close behind (metres, middle to middle) it eats you; it runs far behind you and never more than most; stall is how many seconds you may be almost stopped; claws is its grip in a bend
+  wake: 4, late: 3, catch: 6.5, far: 14, most: 15, push: .53, rise: .01, ease: .25, coast: 4, crawl: 6.5, // the chase: seconds before it wakes, how many seconds behind the bronze time it runs, and how close behind (metres, middle to middle) it eats you; it runs far behind you and never more than most; stall is how many seconds you may be almost stopped; claws is its grip in a bend
   scare: [9, 19], close: 9.5, stay: 3.4, // now and then it rushes up this close for this long. Keep moving and it falls back; slow down and it has you
   toss: [8, 15], fly: 1.15, slow: 3, knock: .8, weak: .65,     // it throws things over you: seconds between throws, seconds in the air, seconds you are slowed for if you hit one
   gift: .3, beat: .6,                    // seconds every lantern buys you, and the share of the lanterns that finishes it off
@@ -117,11 +117,11 @@ function chase(run) {
   // where he really is on the clock
   const T = run.t - run.gift - RULES.late; let q = Math.min(c.n - 2, Math.floor(run.truth)); while (q < c.n - 2 && c.par[q + 1] <= T) q++; while (q > c.start && c.par[q] > T) q--; run.truth = q + clamp((T - c.par[q]) / (c.par[q + 1] - c.par[q] || 1), 0, 1);
   const b = run.beast, late = run.truth > s - RULES.catch, v = run.car.speed;
-  // now and then a rush to frighten you: right up to the bumper, then back to his own pace
-  b.scare = Math.max(0, b.scare - DT); run.scareT -= DT; if (run.scareT <= 0) { run.scareT = rnd(run, ...RULES.scare); if (s < c.finish - 60) { b.scare = RULES.stay; emit(run, 'scare'); } }
+  // now and then a rush to frighten you: right up to the bumper, then back to his own pace. Never in a bend, where he is slow
+  b.scare = Math.max(0, b.scare - DT); run.scareT -= DT; if (run.scareT <= 0 && Math.abs(c.k[i]) < .015) { run.scareT = rnd(run, ...RULES.scare); if (s < c.finish - 60) { b.scare = RULES.stay; emit(run, 'scare'); } }
   // he has his own pace for every piece of road. He keeps up whatever speed he has reached and slows only for bends, never because you did. Drive faster and he falls back, as far as the leash; then he keeps up with you
-  const bend = clamp((Math.abs(c.k[i]) - .008) / .03, 0, 1), own = Math.max(RULES.crawl, c.pace[i] * (RULES.push + RULES.rise * (c.def.hunter ?? c.def.rank) - RULES.ease * bend)), keep_ = Math.min(Math.max(own, b.v - (RULES.coast + 12 * bend) * DT), Math.max(own, c.brake[i])), stay = b.scare ? RULES.close : RULES.far;
-  const aim = late ? Math.max(own, v) + 14 : b.gap > stay ? Math.max(keep_, v + Math.min((b.gap - stay) * 1.2, 9)) : keep_;
+  const bend = clamp((Math.abs(c.k[i]) - .008) / .03, 0, 1), own = Math.max(RULES.crawl, c.pace[i] * (RULES.push + RULES.rise * c.def.rank - RULES.ease * bend)), keep_ = Math.min(Math.max(own, b.v - (RULES.coast + 12 * (b.scare ? 1 : bend)) * DT), Math.max(own, c.brake[i])), stay = b.scare ? RULES.close : RULES.far;
+  const aim = late ? Math.max(own, v) + 14 : b.gap > stay ? Math.max(keep_, v + Math.min((b.gap - stay) * 1.2, b.here ? 4 : 9)) : keep_;
   b.v += clamp(aim - b.v, (b.here ? -14 : -40) * DT, 22 * DT);
   b.here ||= b.gap < RULES.far + .7; const go = Math.max(b.v * DT, b.here ? s - RULES.most - b.s : 0);
   b.s += go; b.walked += go; b.gap = s - b.s; b.near = Math.min(b.near, b.gap); b.d += (run.pos.d * Math.max(0, 1 - b.gap / 30) - b.d) * DT * 1.5;

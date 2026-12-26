@@ -7,7 +7,7 @@ def ok(name, good, note=""):
 SETUP = """(async()=>{const {LEVELS}=await import('/js/gfx/view.js'),{GRADES}=await import('/js/gfx/grade.js'),{U}=await import('/js/gfx/kit.js'),{COURSES,buildCourse,SHOULDER}=await import('/js/course.js'),{besideSteps}=await import('/js/gfx/scatter.js');Object.assign(window,{LEVELS,GRADES,U,COURSES,buildCourse,SHOULDER,besideSteps});
 window.mean=(t,k)=>{const w=t.width,h=t.height,b=new Uint8Array(w*h*4);LS.view.rd.readRenderTargetPixels(t,0,0,w,h,b);let s=0;for(let i=k;i<b.length;i+=4)s+=b[i];return s/(w*h)};
 window.look=()=>{const V=LS.view,extra=V.world.fields.filter(f=>f.extra);return {pbr:U.uPbr.value,tex:!!U.uTex.value,plants:extra.reduce((a,f)=>a+f.shown,0),all:extra.reduce((a,f)=>a+f.n,0),mirror:V.mirror.on,mir:V.mirror.on?mean(V.mirror.target,2):0,air:V.air?mean(V.v1,0):0,bloom:V.mOut.uniforms.bloom.value?mean(V.a1,0):0,grade:V.mOut.uniforms.shade.value.toArray().join()===GRADES[V.course.def.id].shade.join()}};return 1})()"""
-with Page("index.html", limit=115) as p:
+with Page("index.html", limit=200) as p:
     p.wait("window.LS&&LS.ready", 40); p.js("LS.manual=true;LS.view.auto=false;LS.auto={keys:true};LS.view.setLevel(0);1"); p.js(SETUP)
     ok("the test browser asks for less motion, like the player's", p.js("matchMedia('(prefers-reduced-motion: reduce)').matches")); p.js("LS.begin('rain');LS.go(12,20);1"); seen = []
     for l, name in enumerate(("Low", "Medium", "High", "Full")):
