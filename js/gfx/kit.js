@@ -31,8 +31,9 @@ vec3 lightAt(vec3 p, vec3 n, float up){
   vec3 L = mix(uGround,uSky,n.y*.5+.5)*.84 + uMoonCol*max(dot(n,uMoon),0.)*.9;
   L += lampAt(p)*(.62+.38*n.y)*exp(-up*.16)*2.;
   vec3 d = p-uCar; float f = dot(d,uCarF); vec2 q = vec2(length(d-uCarF*f), f);
-  float cone = smoothstep(.62,.12,q.x/(q.y*1.05+1.2))*smoothstep(.6,3.,f)*smoothstep(52.,9.,f);
-  gHd=-normalize(d); gH=vec3(.62,.74,.86)*cone*uHead; L += gH*(.5+.5*max(dot(n,gHd),0.));
+  float cone = smoothstep(.66,.10,q.x/(q.y*1.05+1.2))*smoothstep(.6,3.,f)*(.22*smoothstep(95.,40.,f)+.78*smoothstep(62.,10.,f));
+  cone += .24*smoothstep(1.5,.2,q.x/(q.y+1.5))*smoothstep(.5,4.,f)*smoothstep(48.,8.,f);   // the wide spill, so a sliding car still lights where it is going
+  gHd=-normalize(d); gH=vec3(.98,1.04,1.06)*cone*uHead; L += gH*(.5+.5*max(dot(n,gHd),0.));
   vec3 e = uFlame.xyz-p; float r = dot(e,e); gEd=e/sqrt(r+.01); gE=uEmber*uFlame.w*9./(r+7.); L += gE*(.35+.65*max(dot(n,gEd),0.));
   return L; }
 // Cook-Torrance highlight: GGX spread, Schlick fresnel, with the shadowing folded into one term

@@ -39,10 +39,10 @@ In the garage you can paint all six cars and change the pattern, wheels and wing
 
 ## Rattlejaw
 
-A few seconds into every road, something starts following you: a dead saloon car on twelve legs, with its bonnet for a mouth. **It runs three seconds behind the bronze time. If it gets right behind you, it eats you.** However far ahead you get, it is never more than 15 metres behind once it has caught up. It cannot stop as fast as you can, so every mistake lets it gain on you: hit a wall, spin or brake for a second, and it probably has you. Nothing on the screen tells you how close it is. Listen for its feet, or hold **C** to look behind you.
+A few seconds into every road, something starts following you: a dead saloon car on twelve legs, with its bonnet for a mouth. **If it gets right behind you, it eats you.** It has its own speed for every bit of road and slows down only for bends and hairpins, never because you did. Brake on a straight and it has you in a second or two. Keep your speed up and it falls back, but never more than 15 metres once it has caught up. Drop three seconds behind the bronze time and it comes for you wherever you are. Nothing on the screen tells you how close it is. Listen for its feet, or hold **C** to look behind you.
 
 - **Lanterns hurt it.** Every lantern you light drives it back 0.3 seconds. Light 60% of the lanterns on a road and it dies.
-- Now and then it rushes up close behind you. Keep moving and it falls back. Slow down and it has you.
+- Now and then it rushes up close behind you. Keep your speed and it falls back. Slow down and it has you.
 - It throws crates and mileposts over the car. Hit one and you are slow for three seconds.
 - On the practice road it only wakes near the end.
 
@@ -74,6 +74,7 @@ Every effect is made in code while the road loads. There are no picture files in
 - **Reflections.** Wet road, the sea and the flooded terraces show a real mirror picture, broken up by ripples and rain ([mirror.js](js/gfx/mirror.js)).
 - **Light in the air.** Headlamps, lanterns, your flame and Rattlejaw's eyes light up the mist, and solid things block the view of it ([beams.js](js/gfx/beams.js)).
 - **Glow.** Only things that shine glow: lanterns, flames, lamps, hot tyre marks and eyes. A brightly lit wall does not.
+- **Dark roads.** The moon only shows the shapes of things. The road ahead is lit by your headlamps, your flame and the lanterns you light.
 - **Colour.** Each road has its own mood, with cool shadows and warm lights. It drains towards red as Rattlejaw gets close ([grade.js](js/gfx/grade.js)).
 
 | Picture setting | Colour mood | Surfaces, glow, light in the air | Extra plants | Reflections |

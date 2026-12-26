@@ -7,7 +7,7 @@ function sign() { const m = new Mesher(); m.box(0, .9, 0, .12, 1.8, .12, POST, 5
   // a number on the side you see: 13
   const n = (x, y, w, h) => m.box(x, y, -.135, w, h, .03, DARK); n(.26, 1.75, .09, .5); for (const y of [1.96, 1.75, 1.54]) n(-.17, y, .3, .085); n(-.29, 1.75, .09, .5); return m; }
 export class Things {
-  constructor() { this.group = new THREE.Group(); const mat = lit({ side: THREE.DoubleSide, attr: 'attribute float aMat;', varying: 'varying float vM;', vert: 'vM=aMat;', layer: 'vM', scale: .9, local: true, frag: 'add+=alb*.22; if(vM>4.5) metal=.25;' }); this.pool = {}; for (const [k, f] of [['crate', crate], ['sign', sign]]) { const g = f().geo(); this.pool[k] = [0, 1].map(() => { const o = new THREE.Mesh(g, mat); o.visible = false; o.frustumCulled = false; this.group.add(o); return o; }); } }
+  constructor() { this.group = new THREE.Group(); const mat = lit({ side: THREE.DoubleSide, attr: 'attribute float aMat;', varying: 'varying float vM;', vert: 'vM=aMat;', layer: 'vM', scale: .9, local: true, frag: 'add+=alb*.42; if(vM>4.5) metal=.25;' }); this.pool = {}; for (const [k, f] of [['crate', crate], ['sign', sign]]) { const g = f().geo(); this.pool[k] = [0, 1].map(() => { const o = new THREE.Mesh(g, mat); o.visible = false; o.frustumCulled = false; this.group.add(o); return o; }); } }
   /** Puts every thrown object where it is now. */
   update(list) {
     const n = { crate: 0, sign: 0 }; for (const k in this.pool) for (const o of this.pool[k]) o.visible = false;

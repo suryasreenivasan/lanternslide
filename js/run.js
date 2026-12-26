@@ -9,9 +9,9 @@ export const RULES = {
   blow: 6,                             // metres a second into a wall that blows it out
   need: [0, 0.38, 0.66],                 // flame needed for low, tall and sky lanterns
   maxMult: 8,
-  wake: 4, late: 3, catch: 6.5, far: 12.5, most: 15, stall: .5, claws: 7, // the chase: seconds before it wakes, how many seconds behind the bronze time it runs, and how close behind (metres, middle to middle) it eats you; it runs far behind you and never more than most; stall is how many seconds you may be almost stopped; claws is its grip in a bend
+  wake: 4, late: 3, catch: 6.5, far: 14, most: 15, push: .62, rise: .02, ease: .2, coast: 2, crawl: 6.5, // the chase: seconds before it wakes, how many seconds behind the bronze time it runs, and how close behind (metres, middle to middle) it eats you; it runs far behind you and never more than most; stall is how many seconds you may be almost stopped; claws is its grip in a bend
   scare: [9, 19], close: 9.5, stay: 3.4, // now and then it rushes up this close for this long. Keep moving and it falls back; slow down and it has you
-  toss: [8, 15], fly: 1.15, slow: 3,     // it throws things over you: seconds between throws, seconds in the air, seconds you are slowed for if you hit one
+  toss: [8, 15], fly: 1.15, slow: 3, knock: .8, weak: .65,     // it throws things over you: seconds between throws, seconds in the air, seconds you are slowed for if you hit one
   gift: .3, beat: .6,                    // seconds every lantern buys you, and the share of the lanterns that finishes it off
 };
 /** How far the flame reaches. A bigger flame lights lanterns further away. */
@@ -61,7 +61,7 @@ export function stepRun(run, input) {
   if (hook && run.alive) { run.hookT += DT; if (run.hookT > .3 && run.hookT - DT <= .3) { const pts = 200 * run.mult; run.pot += pts; run.heat = Math.min(1, run.heat + .06); emit(run, 'gutter', { pts }); } } else run.hookT = Math.max(0, run.hookT - DT * .5);
   const g = c.g[p.i]; env.slope[0] = -g * Math.cos(rel); env.slope[1] = g * Math.sin(rel);
   env.assist = run.assist; env.dragOff = off;
-  if (run.slowT > 0) input = { ...input, throttle: input.throttle * .45 };
+  if (run.slowT > 0) input = { ...input, throttle: input.throttle * RULES.weak };
   const inp = run.done ? { steer: input.steer, throttle: 0, brake: car.u > 1.6 ? .5 : 0, hand: car.u > 1.6 ? 0 : 1 } : input;
   stepCar(car, inp, env, DT);
   run.step++; if (run.going && !run.done) run.t = run.t + DT;
@@ -116,15 +116,13 @@ function chase(run) {
   if (lit >= needed(c)) { run.slain = true; emit(run, 'slain'); return; }
   // where he really is on the clock
   const T = run.t - run.gift - RULES.late; let q = Math.min(c.n - 2, Math.floor(run.truth)); while (q < c.n - 2 && c.par[q + 1] <= T) q++; while (q > c.start && c.par[q] > T) q--; run.truth = q + clamp((T - c.par[q]) / (c.par[q + 1] - c.par[q] || 1), 0, 1);
-  const b = run.beast, late = run.truth > s - RULES.catch, prey = b.slow > RULES.stall; b.slow = b.gap < 22 && run.car.speed < 3.5 ? b.slow + DT : 0;
-  // almost stopped right in front of him: he pounces
-  // a rush to frighten you: right up to the bumper, then he lets go, unless you slow down
+  const b = run.beast, late = run.truth > s - RULES.catch, v = run.car.speed;
+  // now and then a rush to frighten you: right up to the bumper, then back to his own pace
   b.scare = Math.max(0, b.scare - DT); run.scareT -= DT; if (run.scareT <= 0) { run.scareT = rnd(run, ...RULES.scare); if (s < c.finish - 60) { b.scare = RULES.stay; emit(run, 'scare'); } }
-  const want = late || prey ? s : Math.max(run.truth, s - (b.scare ? RULES.close : RULES.far)), v = run.car.speed;
-  // he runs as fast as you do, and a little more or less to close in or fall back. In a bend his legs only grip so well: he brakes for it and charges out of it
-  const at = clamp(Math.round(b.s), 0, c.n - 4), bend = Math.max(Math.abs(c.k[at]), Math.abs(c.k[at + 3])), hold = clamp(Math.sqrt(RULES.claws / Math.max(bend, .001)), 7, 45) * (1 + Math.max(0, b.gap - RULES.far) / 5) * (late ? 1.6 : b.scare ? 1.35 : 1);
-  const aim = clamp(v + (want - b.s) * 1.6, v * .75, prey ? 14 : v + (late ? 22 : 9));
-  b.v += clamp(Math.min(aim, hold) - b.v, (b.here && b.gap < RULES.most ? -14 : -40) * DT, 22 * DT);   // he cannot stop as fast as you can: hit something and he gains on you
+  // he has his own pace for every piece of road. He keeps up whatever speed he has reached and slows only for bends, never because you did. Drive faster and he falls back, as far as the leash; then he keeps up with you
+  const bend = clamp((Math.abs(c.k[i]) - .008) / .03, 0, 1), own = Math.max(RULES.crawl, c.pace[i] * (RULES.push + RULES.rise * (c.def.hunter ?? c.def.rank) - RULES.ease * bend)), keep_ = Math.min(Math.max(own, b.v - (RULES.coast + 12 * bend) * DT), Math.max(own, c.brake[i])), stay = b.scare ? RULES.close : RULES.far;
+  const aim = late ? Math.max(own, v) + 14 : b.gap > stay ? Math.max(keep_, v + Math.min((b.gap - stay) * 1.2, 9)) : keep_;
+  b.v += clamp(aim - b.v, (b.here ? -14 : -40) * DT, 22 * DT);
   b.here ||= b.gap < RULES.far + .7; const go = Math.max(b.v * DT, b.here ? s - RULES.most - b.s : 0);
   b.s += go; b.walked += go; b.gap = s - b.s; b.near = Math.min(b.near, b.gap); b.d += (run.pos.d * Math.max(0, 1 - b.gap / 30) - b.d) * DT * 1.5;
   run.tossT -= DT; if (run.tossT <= 0) { run.tossT = rnd(run, ...RULES.toss); toss(run); }
@@ -139,7 +137,7 @@ function toss(run) {
 function things(run) {
   const car = run.car, sh = Math.sin(car.h), ch = Math.cos(car.h);
   for (const t of run.things) { t.t += DT; if (t.hit || t.t < RULES.fly) continue; const x = t.x - car.x, z = t.z - car.z;
-    if (Math.abs(x * sh + z * ch) < 2.5 && Math.abs(x * ch - z * sh) < 1.35) { t.hit = t.t; t.vx = car.u * sh + car.v * ch; t.vz = car.u * ch - car.v * sh; car.u *= .72; car.v *= .72; run.slowT = RULES.slow; emit(run, 'smash', t); } }
+    if (Math.abs(x * sh + z * ch) < 2.5 && Math.abs(x * ch - z * sh) < 1.35) { t.hit = t.t; t.vx = car.u * sh + car.v * ch; t.vz = car.u * ch - car.v * sh; car.u *= RULES.knock; car.v *= RULES.knock; run.slowT = RULES.slow; emit(run, 'smash', t); } }
   if (run.things.length && (run.things[0].s < run.pos.s - 25 || run.things[0].hit && run.things[0].t > run.things[0].hit + 1.6)) run.things.shift();
 }
 

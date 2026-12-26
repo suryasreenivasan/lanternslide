@@ -51,7 +51,7 @@ export const COURSES = [
     medals: [9000, 24000, 48000],
     segs: [S(70, { g: -.05 }), R(30, 60, { in: 2, out: 2, g: -.055 }), L(15, 172, { in: 4, out: 3, w: 12.5, g: -.045 }), S(36, { g: -.065 }), R(15, 172, { in: 4, out: 3, w: 12.5, g: -.045 }), S(40, { sky: 1, g: -.065 }), L(15, 172, { in: 4, out: 3, w: 12.5, g: -.045 }), S(34, { gate: 1, g: -.065 }), R(15, 172, { in: 4, out: 3, w: 12.5, g: -.045 }), S(42, { tall: 1, g: -.065 }), L(16, 168, { in: 4, out: 3, w: 12.5, g: -.045 }), S(20, { g: -.06 }),
       R(34, 80, { in: 2, tall: 2, g: -.06 }), L(24, 80, { in: 2, out: 2, g: -.055 }), S(26, { gate: 1, g: -.06 }), R(15, 172, { in: 4, out: 3, w: 12.5, g: -.045 }), S(38, { sky: 1, g: -.065 }), L(15, 172, { in: 4, out: 3, w: 12.5, g: -.045 }), S(36, { g: -.065 }), R(15, 172, { in: 4, out: 3, w: 12.5, g: -.045 }), S(30, { gate: 1, g: -.06 }), L(26, 90, { in: 3, out: 2, g: -.045 }), S(72, { sky: 1, g: -.01 })] },
-  { id: 'dawn', name: 'Last Light', place: 'The whole mountain, before sunrise', rank: 5, theme: 'dawn', gutter: 1, seed: 109, y0: 150, bronze: 98, w: 11.5,
+  { id: 'dawn', name: 'Last Light', place: 'The whole mountain, before sunrise', rank: 5, hunter: 2, theme: 'dawn', gutter: 1, seed: 109, y0: 150, bronze: 98, w: 11.5,
     medals: [11000, 30000, 60000],
     segs: [S(130, { g: -.055 }), L(80, 45, { in: 2, out: 2, g: -.06 }), R(62, 60, { in: 2, tall: 2, g: -.06 }), S(60, { gate: 1, g: -.065 }), L(20, 150, { in: 4, out: 3, w: 13, g: -.045 }), S(96, { sky: 1, g: -.07 }), R(18, 165, { in: 4, out: 3, w: 13, g: -.045 }), S(50, { tall: 1, g: -.065 }), L(36, 75, { in: 2, out: 2, g: -.06 }), R(30, 85, { in: 3, out: 2, g: -.055 }), S(30, { gate: 1, g: -.06 }),
       L(56, 70, { in: 2, tall: 2, g: -.06 }), S(80, { sky: 1, g: -.07 }), R(17, 170, { in: 4, out: 3, w: 13, g: -.045 }), S(56, { g: -.065 }), L(17, 170, { in: 4, out: 3, w: 13, g: -.045 }), S(48, { gate: 1, g: -.065 }), R(26, 80, { in: 2, out: 2, g: -.055 }), L(22, 85, { in: 2, out: 2, g: -.055 }), R(40, 80, { in: 2, tall: 2, g: -.05 }), L(30, 70, { in: 2, out: 2, g: -.045 }), S(110, { sky: 1, g: -.01 })] },
@@ -95,6 +95,10 @@ export function buildCourse(def) {
   c.box = { x0, x1, z0, z1 };
   // where a bronze run would be: seconds at every metre, slower through the bends
   if (def.bronze) { const T = c.par = new Float32Array(n); let q = 0; for (let i = c.start; i < n; i++) { T[i] = q; if (i < c.finish) q += 1 / Math.min(1.35, Math.sqrt(.045 / Math.max(Math.abs(k[i]), .001))); } for (let i = 0; i < n; i++) T[i] = 2.5 + T[i] / q * (def.bronze - 2.5); }
+  // Rattlejaw's own speed at every metre: what the bends allow, braking before them and pulling away after, at the bronze pace overall
+  if (def.bronze) { const P = c.pace = new Float32Array(n), base = (c.finish - c.start) / (def.bronze - 2.5); let f = 1; for (let i = 0; i < n; i++) P[i] = base * 1.35 * Math.min(1, Math.sqrt(.0247 / Math.max(Math.abs(k[i]), .001)));
+    for (let i = n - 2; i >= 0; i--) P[i] = Math.min(P[i], Math.sqrt(P[i + 1] ** 2 + 12)); for (let i = 1; i < n; i++) P[i] = Math.min(P[i], Math.sqrt(P[i - 1] ** 2 + 9)); let T = 0; for (let i = c.start; i < c.finish; i++) T += 1 / P[i]; f = T / (def.bronze - 2.5); for (let i = 0; i < n; i++) P[i] *= f;
+    const B = c.brake = new Float32Array(n).fill(60); for (let i = n - 2; i >= 0; i--) B[i] = Math.min(Math.sqrt(9 / Math.max(Math.abs(k[i]), .001)), Math.sqrt(B[i + 1] ** 2 + 13)); }   // the fastest he can go here and still get round the next bend
   return c;
 }
 
