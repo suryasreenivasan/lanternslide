@@ -1,5 +1,5 @@
 // Things that move and fade: tyre marks, smoke, sparks and flames. All pools are fixed in size, so nothing is created while driving.
-import { THREE, U, LIGHT, sprites, clamp } from './kit.js';
+import { THREE, U, LIGHT, GLOW, blend, sprites, clamp } from './kit.js';
 
 /** Four ribbons of rubber that last the whole run. Fresh marks glow; marks laid with a big flame keep a thin gold thread. */
 export class Marks {
@@ -8,11 +8,14 @@ export class Marks {
     this.P = new THREE.BufferAttribute(new Float32Array(max * 12), 3); this.A = new THREE.BufferAttribute(new Float32Array(max * 16), 4); for (const a of [this.P, this.A]) a.setUsage(THREE.DynamicDrawUsage);
     const idx = new Uint32Array(max * 6); for (let i = 0; i < max; i++) idx.set([0, 1, 2, 1, 3, 2].map(q => q + i * 4), i * 6);
     g.setAttribute('position', this.P); g.setAttribute('aM', this.A); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.setDrawRange(0, 0);
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U, uGold: U.uGold ??= { value: 1 } },
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...blend(THREE.OneFactor, THREE.OneMinusSrcAlphaFactor, THREE.ZeroFactor, THREE.OneMinusSrcAlphaFactor), uniforms: { ...U, uGold: U.uGold ??= { value: 1 } },
       vertexShader: 'attribute vec4 aM; varying vec4 m; varying vec3 p; void main(){ m=aM; p=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
       fragmentShader: `varying vec4 m; varying vec3 p; uniform float uTime,uGold; void main(){ float e=1.-abs(m.x), a=m.y*smoothstep(0.,.35,e), age=uTime-m.z; float hot=exp(-age*1.5)*m.y, thread=m.w*smoothstep(.25,.9,e)*uGold; float far=length(p-cameraPosition);
         vec3 c=vec3(1.,.42,.12)*hot*(.5+m.w)*e*1.1+vec3(1.,.60,.22)*thread*(.30+.5*smoothstep(60.,260.,far)); gl_FragColor=vec4(c+vec3(.05,.06,.11)*a*.7,a*.7); }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
+    // the same ribbons again, writing only how much they glow
+    const M = this.mesh.material; this.glow = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...blend(THREE.ZeroFactor, THREE.OneFactor, THREE.OneFactor, THREE.OneFactor), uniforms: M.uniforms, vertexShader: M.vertexShader,
+      fragmentShader: 'varying vec4 m; varying vec3 p; uniform float uTime,uGold; void main(){ float e=1.-abs(m.x), hot=exp(-(uTime-m.z)*1.5)*m.y*(.5+m.w)*e, thread=m.w*smoothstep(.25,.9,e)*uGold; gl_FragColor=vec4(0.,0.,0.,hot*.9+thread*(.25+.5*smoothstep(60.,260.,length(p-cameraPosition)))); }' })); this.glow.frustumCulled = false; this.glow.renderOrder = 2.5;
   }
   clear() { this.n = 0; this.last.fill(null); this.g.setDrawRange(0, 0); }
   /** wheel i at (x,y,z), sideways direction (sx,sz), strength 0..1 */
@@ -35,7 +38,7 @@ export function puffTexture() {
 export class Smoke {
   constructor(max = 420) {
     this.max = max; this.limit = max; this.i = 0; this.p = Array.from({ length: max }, () => ({ life: 0 })); const { g, A } = sprites(max, { iP: 4, iC: 4 }); this.g = g; this.A = A;
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U, tex: { value: puffTexture() } },
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...blend(THREE.OneFactor, THREE.OneMinusSrcAlphaFactor, THREE.ZeroFactor, THREE.OneMinusSrcAlphaFactor), uniforms: { ...U, tex: { value: puffTexture() } },
       vertexShader: `attribute vec4 iP,iC; varying vec2 q; varying vec3 c; varying float a; ${LIGHT} void main(){ q=position.xy; float s=sin(iC.y),o=cos(iC.y); vec3 P=iP.xyz; vec4 v=viewMatrix*vec4(P,1.); a=iC.x*smoothstep(1.2,4.5,-v.z); v.xy+=mat2(o,s,-s,o)*q*iP.w; gl_Position=projectionMatrix*v;
         vec3 e=uFlame.xyz-P; c=uSky*.86+uMoonCol*.2+lampAt(P)*.6+uEmber*uFlame.w*2.6/(dot(e,e)+4.)+vec3(.5,.05,.03)*iC.z; c*=min(1.,.72/max(c.r,max(c.g,c.b))); q=q*.5+.5; }`,
       fragmentShader: `varying vec2 q; varying vec3 c; varying float a; uniform sampler2D tex; void main(){ vec4 t=texture2D(tex,q); float k=t.a*a; if(k<.004) discard; gl_FragColor=vec4(c*(.86+.3*t.a)*k,k); }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 10;
@@ -52,7 +55,7 @@ export class Smoke {
 export class Sparks {
   constructor(max = 320) {
     this.max = max; this.i = 0; this.p = Array.from({ length: max }, () => ({ life: 0 })); const { g, A } = sprites(max, { iP: 4, iV: 4 }); this.g = g; this.A = A;
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: `attribute vec4 iP,iV; varying vec2 q; varying float a; void main(){ q=position.xy; a=iV.w; vec4 v=viewMatrix*vec4(iP.xyz,1.); vec3 d=mat3(viewMatrix)*iV.xyz; vec2 u=length(d.xy)>.01?normalize(d.xy):vec2(0.,1.); v.xy+=u*q.y*(iP.w+length(d.xy)*.018)+vec2(-u.y,u.x)*q.x*iP.w; gl_Position=projectionMatrix*v; }`, fragmentShader: `varying vec2 q; varying float a; void main(){ float g=max(0.,1.-length(q)); gl_FragColor=vec4(mix(vec3(1.,.35,.08),vec3(1.,.9,.6),g)*g*a*1.6,1.); }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 11;
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...GLOW, side: THREE.DoubleSide, vertexShader: `attribute vec4 iP,iV; varying vec2 q; varying float a; void main(){ q=position.xy; a=iV.w; vec4 v=viewMatrix*vec4(iP.xyz,1.); vec3 d=mat3(viewMatrix)*iV.xyz; vec2 u=length(d.xy)>.01?normalize(d.xy):vec2(0.,1.); v.xy+=u*q.y*(iP.w+length(d.xy)*.018)+vec2(-u.y,u.x)*q.x*iP.w; gl_Position=projectionMatrix*v; }`, fragmentShader: `varying vec2 q; varying float a; void main(){ float g=max(0.,1.-length(q)); gl_FragColor=vec4(mix(vec3(1.,.35,.08),vec3(1.,.9,.6),g)*g*a*1.6,g*a); }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 11;
   }
   clear() { for (const p of this.p) p.life = 0; }
   add(x, y, z, vx, vy, vz, life = .6, size = .035, g = 9, floor = -1e9) { Object.assign(this.p[this.i++ % this.max], { x, y, z, vx, vy, vz, life, size, g, floor, t: 0 }); }

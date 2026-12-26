@@ -65,6 +65,24 @@ The car is my own simulation in [js/physics.js](js/physics.js). It runs 240 step
 
 Points only come from new road, so driving in circles earns nothing.
 
+## How it looks
+
+Every effect is made in code while the road loads. There are no picture files in the game.
+
+- **Surfaces.** Asphalt, rock, wood, stone, metal, car paint and snow each have their own colour, bumps and roughness, and catch the light accordingly ([surface.js](js/gfx/surface.js)).
+- **Roadside plants.** Grass, reeds, ferns, flowers, fallen leaves, snow drifts and marker posts, about 4,700 a road. The road's seed decides where each one goes, so a road always looks the same. All of them stand outside the rail ([scatter.js](js/gfx/scatter.js)).
+- **Reflections.** Wet road, the sea and the flooded terraces show a real mirror picture, broken up by ripples and rain ([mirror.js](js/gfx/mirror.js)).
+- **Light in the air.** Headlamps, lanterns, your flame and Rattlejaw's eyes light up the mist, and solid things block the view of it ([beams.js](js/gfx/beams.js)).
+- **Glow.** Only things that shine glow: lanterns, flames, lamps, hot tyre marks and eyes. A brightly lit wall does not.
+- **Colour.** Each road has its own mood, with cool shadows and warm lights. It drains towards red as Rattlejaw gets close ([grade.js](js/gfx/grade.js)).
+
+| Picture setting | Colour mood | Surfaces, glow, light in the air | Extra plants | Reflections |
+|---|---|---|---|---|
+| Low | yes | no | none | no |
+| Medium | yes | yes | half | no |
+| High (where Automatic starts) | yes | yes | three quarters | yes |
+| Full | yes | yes, finer | all | yes, sharper |
+
 ## Run it
 
 It needs a small local server, because browsers do not load modules from plain files. You need Python and nothing else.
@@ -77,13 +95,13 @@ Then open http://127.0.0.1:8860. Every path is relative, so it also works on Git
 
     python dev/test.py
 
-This drives the car with scripted drivers in headless Edge or Chrome. It checks that a slide holds steady, links left to right and recovers, that identical inputs give identical runs, and that every road can be finished. Then it plays the real page with key presses, touch and a pretend gamepad. `python dev/test.py quick` runs only the car and road checks. `python dev/bench.py` measures frame times.
+This drives the car with scripted drivers in headless Edge or Chrome. It checks that a slide holds steady, links left to right and recovers, that identical inputs give identical runs, and that every road can be finished. Then it plays the real page with key presses, touch and a pretend gamepad. `python dev/test.py quick` runs only the car and road checks. `python dev/gfx.py` checks that each picture effect is on at the right setting. `python dev/bench.py` measures frame times while playing, and `python dev/cost.py` measures what one picture costs.
 
 To rebuild Rattlejaw you need Blender 5: `blender -b -P dev/monster/rattlejaw.py -- export`. The top of that file lists the picture options.
 
 The trailer is made from real runs too: `python dev/trailer/film.py cues`, then `python dev/trailer/music.py`, then `python dev/trailer/film.py full` (needs ffmpeg, Pillow and numpy).
 
-On a laptop with Intel UHD Graphics at 1366×768, frames took 16.6 to 17.9 ms, which is about 60 a second. If a computer is slower, the game lowers its picture quality by itself.
+On a laptop with Intel UHD Graphics at 1366×768, Low, Medium and High run at about 60 frames a second and Full at about 44. The rain road is the heaviest and drops a few frames at High. If a computer is slower, the game lowers its picture quality by itself.
 
 ## What is weak
 

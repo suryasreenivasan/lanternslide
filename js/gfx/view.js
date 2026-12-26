@@ -1,15 +1,22 @@
 // Draws a run: camera, car, effects, glow and the printed-paper finish. Picks a quality level that keeps the frame rate up.
-import { THREE, U, V3, clamp, lerp, smooth, quadGeo } from './kit.js';
+import { THREE, U, V3, VEIL, clamp, lerp, smooth, quadGeo } from './kit.js';
 import { makeCarModel } from './car.js';
 import { buildWorld, worldSteps } from './world.js';
 import { Things } from './things.js';
+import { surfaces, surfaceSteps } from './surface.js';
+import { Mirror } from './mirror.js';
+import { beamShader, beamUniforms } from './beams.js';
+import { GRADES } from './grade.js';
 import { Marks, Smoke, Sparks, Flames } from './fx.js';
 import { CAR, wrap } from '../physics.js';
 import { reach } from '../run.js';
 
+// pbr: surface textures and real highlights. dense: share of the extra roadside plants. grass: share of the plain grass. mirror: size of the mirror picture (0 is off). beams: steps through the air (0 is off).
+// The colour grade is on at every level: it costs nothing extra.
 export const LEVELS = [
-  { name: 'Low', scale: .6, bloom: 0, aa: 0, smoke: 130, blur: 0 }, { name: 'Medium', scale: .78, bloom: 1, aa: 0, smoke: 230, blur: 0 },
-  { name: 'High', scale: 1, bloom: 1, aa: 0, smoke: 340, blur: 1 }, { name: 'Full', scale: 1, bloom: 1, aa: 4, smoke: 420, blur: 1 }];
+  { name: 'Low', scale: .6, bloom: 0, aa: 0, smoke: 130, blur: 0, pbr: 0, dense: 0, grass: .4, mirror: 0, beams: 0 }, { name: 'Medium', scale: .78, bloom: 1, aa: 0, smoke: 230, blur: 0, pbr: 1, dense: .5, grass: 1, mirror: 0, beams: 6 },
+  { name: 'High', scale: .95, bloom: 1, aa: 0, smoke: 340, blur: 1, pbr: 1, dense: .75, grass: 1, mirror: .3, beams: 8 }, { name: 'Full', scale: 1, bloom: 1, aa: 4, smoke: 420, blur: 1, pbr: 1, dense: 1, grass: 1, mirror: .5, beams: 14 }];
+const reflected = o => o.traverse(q => q.layers.enable(1));
 
 const mode_ = o => o.mode === 'finale' ? 1 + .45 * smooth(.4, 4, o.since || 0) : 1;
 const VS = 'varying vec2 u; void main(){ u=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }';
@@ -18,51 +25,57 @@ export class View {
     const rd = this.rd = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', depth: false }); rd.outputColorSpace = THREE.LinearSRGBColorSpace; rd.autoClear = false; rd.info.autoReset = false;
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1, .25, 3200); this.car = makeCarModel(); this.ghost = makeCarModel(true); this.ghost.root.visible = false;
     this.marks = new Marks(); this.smoke = new Smoke(); this.sparks = new Sparks(); this.flames = new Flames();
-    this.shadow = new THREE.Mesh(quadGeo().rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec2 q; void main(){ q=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 q; void main(){ vec2 a=max(abs(q)-vec2(.45,.62),0.)/vec2(.55,.38); gl_FragColor=vec4(.02,.03,.08,.72*pow(max(0.,1.-length(a)),1.5)); }' })); this.shadow.scale.set(1.35, 1, 2.6); this.shadow.renderOrder = 3;
-    this.scene.add(this.car.root, this.ghost.root, this.marks.mesh, this.smoke.mesh, this.sparks.mesh, this.flames.mesh, this.shadow);
+    this.shadow = new THREE.Mesh(quadGeo().rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ ...VEIL, side: THREE.DoubleSide, vertexShader: 'varying vec2 q; void main(){ q=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 q; void main(){ vec2 a=max(abs(q)-vec2(.45,.62),0.)/vec2(.55,.38); gl_FragColor=vec4(.02,.03,.08,.72*pow(max(0.,1.-length(a)),1.5)); }' })); this.shadow.scale.set(1.35, 1, 2.6); this.shadow.renderOrder = 3;
+    this.scene.add(this.car.root, this.ghost.root, this.marks.mesh, this.marks.glow, this.smoke.mesh, this.sparks.mesh, this.flames.mesh, this.shadow);
+    this.mirror = new Mirror(); reflected(this.car.root); this.flames.mesh.layers.enable(1); this.grade = GRADES.harbour;
     this.level = 2; this.auto = true; this.calm = false; this.shake = 0; this.kick = 0; this.pos = new V3(); this.look = new V3(); this.dir = 0; this.time = 0; this.puffT = 0; this.punch = 0; this.w = this.h = 0; this.ft = []; this.hold = 0; this.flameSize = 0;
     // post
     const pass = (fs, un) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: 'varying vec2 u; ' + fs, uniforms: un, depthTest: false, depthWrite: false });
     this.q = new THREE.Mesh(quadGeo()); this.q.frustumCulled = false; this.qs = new THREE.Scene(); this.qs.add(this.q); this.qc = new THREE.Camera();
-    this.mDown = pass('uniform sampler2D t; uniform vec2 px; void main(){ vec3 c=(texture2D(t,u+px*vec2(-1,-1)).rgb+texture2D(t,u+px*vec2(1,-1)).rgb+texture2D(t,u+px*vec2(-1,1)).rgb+texture2D(t,u+px).rgb)*.25; float w=c.r-c.b*.55; gl_FragColor=vec4(c*smoothstep(.34,.95,max(w,(min(c.r,c.b)-.88)*2.)),1.); }', { t: { value: null }, px: { value: new THREE.Vector2() } });
+    this.mDown = pass('uniform sampler2D t; uniform vec2 px; vec3 g(vec2 o){ vec4 c=texture2D(t,u+px*o); return c.rgb*c.a; } void main(){ gl_FragColor=vec4((g(vec2(-1,-1))+g(vec2(1,-1))+g(vec2(-1,1))+g(vec2(1,1)))*.25,1.); }', { t: { value: null }, px: { value: new THREE.Vector2() } });
     this.mBlur = pass('uniform sampler2D t; uniform vec2 px; void main(){ vec3 c=texture2D(t,u).rgb*.227; c+=(texture2D(t,u+px*1.385).rgb+texture2D(t,u-px*1.385).rgb)*.316; c+=(texture2D(t,u+px*3.23).rgb+texture2D(t,u-px*3.23).rgb)*.0703; gl_FragColor=vec4(c,1.); }', { t: { value: null }, px: { value: new THREE.Vector2() } });
-    this.mOut = pass(`uniform sampler2D t,b1,b2; uniform float bloom,speed,time,flash,fade,warm,asp,dread; float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+    this.mBeam = [0, 1, 2, 3].map(l => LEVELS[l].beams ? pass(beamShader(LEVELS[l].beams), this.beamU ??= beamUniforms()) : null);
+    this.mOut = pass(`uniform sampler2D t,b1,b2,air; uniform vec3 shade,light; uniform float airK,pop,sat,bloom,speed,time,flash,fade,warm,asp,dread; float h(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
       void main(){ vec2 d=u-vec2(.5,.52); float r=length(d*vec2(asp>1.?1.:asp*1.2,1.)); vec3 c=texture2D(t,u).rgb; if(speed>.01){ float k=smoothstep(.22,.75,r)*speed*.028; for(int i=1;i<5;i++) c+=texture2D(t,u-d*k*float(i)).rgb; c*=.2; }
-      if(bloom>.5) c+=texture2D(b1,u).rgb*.42+texture2D(b2,u).rgb*.6;
-      c=min(c,vec3(1.)); float l=dot(c,vec3(.3,.55,.15)); c=mix(vec3(l),c,1.08); c=mix(c,c*c*(3.-2.*c),.35); c*=1.-.42*smoothstep(.35,.95,r); c+=vec3(1.,.45,.12)*warm*.10*smoothstep(.35,.95,r);
+      if(airK>.01){ vec3 a=texture2D(air,u).rgb*airK; c+=a*(1.-.6*min(c,1.)); }
+      if(bloom>.5) c+=texture2D(b1,u).rgb*.5+texture2D(b2,u).rgb*.95;
+      c=min(c,vec3(1.)); float l=dot(c,vec3(.3,.55,.15)), dk=1.-smoothstep(0.,.42,l), hi=smoothstep(.30,.95,l), wm=smoothstep(.05,.5,c.r-c.b);
+      // the grade: cool lifted shadows, warm lights, contrast, colour strength. Dread drains it towards red and black
+      c=mix(vec3(l),c,sat*(1.-.28*dread)); c+=mix(shade,vec3(.035,.0,.004),dread)*dk; c*=mix(vec3(1.),light,max(hi*.55,wm)); c=clamp(c,0.,1.); c=mix(c,c*c*(3.-2.*c),pop+.12*dread); c*=1.-.42*smoothstep(.35,.95,r); c+=vec3(1.,.45,.12)*warm*.10*smoothstep(.35,.95,r);
       float dr=dread*smoothstep(.18,.85,r); c=mix(c,vec3(c.r*.5+.05,c.g*.18,c.b*.2),dr*.85);
-      float g=h(floor(u*vec2(900.*asp,900.)))-.5; c+=g*.022; c=mix(c,vec3(1.,.86,.62),flash); c*=fade; gl_FragColor=vec4(c,1.); }`, { t: { value: null }, b1: { value: null }, b2: { value: null }, bloom: { value: 1 }, speed: { value: 0 }, time: U.uTime, flash: { value: 0 }, fade: { value: 1 }, warm: { value: 0 }, dread: { value: 0 }, asp: { value: 1 } });
+      float g=h(floor(u*vec2(900.*asp,900.)))-.5; c+=g*.022; c=mix(c,vec3(1.,.86,.62),flash); c*=fade; gl_FragColor=vec4(c,1.); }`, { t: { value: null }, b1: { value: null }, b2: { value: null }, air: { value: null }, airK: { value: 0 }, shade: { value: new V3() }, light: { value: new V3(1, 1, 1) }, pop: { value: .35 }, sat: { value: 1.08 }, bloom: { value: 1 }, speed: { value: 0 }, time: U.uTime, flash: { value: 0 }, fade: { value: 1 }, warm: { value: 0 }, dread: { value: 0 }, asp: { value: 1 } });
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.w = 0; if (this.world) this.world.stale = true; });
   }
   /** Rebuilds the car after a change in the garage. */
   setCar(look, rank) {
-    const old = this.car; this.car = makeCarModel(false, look, rank); this.scene.add(this.car.root, this.car.roof); this.scene.remove(old.root); if (old.roof) { this.scene.remove(old.roof); old.roof.material.dispose(); }
+    const old = this.car; this.car = makeCarModel(false, look, rank); reflected(this.car.root); this.scene.add(this.car.root, this.car.roof); this.scene.remove(old.root); if (old.roof) { this.scene.remove(old.roof); old.roof.material.dispose(); }
     old.root.traverse(o => o.geometry?.dispose()); old.mat.dispose();
   }
-  setBeast(b) { this.beast = b; this.things = new Things(); this.scene.add(b.mesh, this.things.group); }
+  setBeast(b) { this.beast = b; this.things = new Things(); reflected(b.mesh); this.scene.add(b.mesh, this.things.group); }
   /** setCourse without freezing the page: builds in short slices, then lets the browser prepare the shaders in the background. */
   async prepare(course, slice, tell) {
-    const g = worldSteps(course, this.level); let q, n = 0; while (!(q = g.next()).done) { tell(Math.min(.6, ++n / 420)); await slice(); }
+    let q, n = 0; if (!U.uTex.value) { const s = surfaceSteps(); while (!(q = s.next()).done) { tell(.1 * Math.min(1, ++n / 16)); await slice(); } U.uTex.value = q.value; this.rd.initTexture(q.value); n = 40; await slice(); }
+    const g = worldSteps(course, this.level); while (!(q = g.next()).done) { tell(Math.min(.6, ++n / 420)); await slice(); }
     this.setCourse(course, q.value); this.size(); tell(.62); await slice();
     const rd = this.rd, old = rd.getRenderTarget(), W = this.world, parts = [[W.scene2, W.cam2, W.target]], warm = [], hid = []; W.root.traverse(m => m.material && parts.push([m, this.cam, this.rt, this.scene])); for (const o of this.scene.children) if (o !== W.root) parts.push([o, this.cam, this.rt, this.scene]);
-    for (const m of [this.mDown, this.mBlur, this.mOut]) parts.push([this.q, this.qc, m === this.mOut ? null : this.a1, this.qs, m]);
+    for (const m of [this.mDown, this.mBlur, ...this.mBeam.filter(Boolean), this.mOut]) parts.push([this.q, this.qc, m === this.mOut ? null : this.a1, this.qs, m]);
     for (const [o, c, t, sc, m] of parts) { if (m) o.material = m; rd.setRenderTarget(t); warm.push(rd.compileAsync(o, c, sc)); await slice(); }
     await Promise.all(warm);
     if (this.beast) this.beast.mesh.visible = true; this.car.roof.visible = true; this.things?.group.children.forEach(o => { o.visible = true; });
     // draw each thing once by itself, so the first real picture has nothing left to set up
     this.scene.traverse(o => { if (o.material && o.visible) { hid.push(o); o.visible = false; } }); let k = 0;
-    for (const o of hid) { const f = o.frustumCulled; o.visible = true; o.frustumCulled = false; rd.setRenderTarget(this.rt); rd.render(this.scene, this.cam); o.visible = false; o.frustumCulled = f; tell(.7 + .25 * ++k / hid.length); await slice(); }
+    for (const o of hid) { const f = o.frustumCulled; o.visible = true; o.frustumCulled = false; rd.setRenderTarget(this.rt); rd.render(this.scene, this.cam); if (this.mirror.target && o.layers.isEnabled(1)) { U.uMir.value = null; rd.setRenderTarget(this.mirror.target); rd.render(this.scene, this.mirror.cam); } o.visible = false; o.frustumCulled = f; tell(.7 + .25 * ++k / hid.length); await slice(); }
     hid.forEach(o => { o.visible = true; }); rd.setRenderTarget(old); await slice(true);
   }
-  setCourse(course, world) { if (this.world) { this.scene.remove(this.world.root); this.world.dispose(); } this.course = course; this.world = world || buildWorld(course, this.level); this.scene.add(this.world.root); this.reset(); this.fresh = true; }
+  setCourse(course, world) { if (this.world) { this.scene.remove(this.world.root); this.world.dispose(); } if (!U.uTex.value) U.uTex.value = surfaces(); this.course = course; this.grade = GRADES[course.def.id] || GRADES.harbour; this.world = world || buildWorld(course, this.level); this.scene.add(this.world.root); this.reset(); this.fresh = true; }
   reset() { this.marks.clear(); this.smoke.clear(); this.sparks.clear(); this.snap = true; this.shake = this.kick = 0; }
   setLevel(l) { this.level = clamp(l, 0, 3); this.w = 0; this.smoke.limit = LEVELS[this.level].smoke; this.ft.length = 0; this.hold = 2.5; }
   size() {
     const L = LEVELS[this.level], el = this.rd.domElement, dpr = Math.min(window.devicePixelRatio || 1, 1.5), W = Math.max(2, el.clientWidth), H = Math.max(2, el.clientHeight); if (W === this.w && H === this.h && dpr === this.dpr) return; this.w = W; this.h = H; this.dpr = dpr;
     // never draw more than about a 1366x768 screen's worth of pixels at High (the trailer sets full)
     const cap = this.full ? 1 : Math.min(1, Math.sqrt(1366 * 768 * 1.15 / (W * H * dpr * dpr))), s = L.scale * dpr * cap; this.rd.setPixelRatio(dpr * cap); this.rd.setSize(W, H, false);
-    const rw = Math.max(2, Math.round(W * s)), rh = Math.max(2, Math.round(H * s)); for (const k of ['rt', 'a1', 'b1', 'a2', 'b2']) this[k]?.dispose();
-    const mk = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, ...o }); this.rt = mk(rw, rh, { depthBuffer: true, samples: L.aa }); const q = (a, d) => Math.max(2, Math.round(a / d)); this.a1 = mk(q(rw, 4), q(rh, 4)); this.b1 = mk(q(rw, 4), q(rh, 4)); this.a2 = mk(q(rw, 12), q(rh, 12)); this.b2 = mk(q(rw, 12), q(rh, 12)); this.rw = rw; this.rh = rh;
+    const rw = Math.max(2, Math.round(W * s)), rh = Math.max(2, Math.round(H * s)); for (const k of ['rt', 'a1', 'b1', 'a2', 'b2', 'v1', 'v2']) { this[k]?.depthTexture?.dispose(); this[k]?.dispose(); this[k] = null; }
+    const mk = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, ...o }); this.rt = mk(rw, rh, { depthBuffer: true, samples: L.aa, ...(L.beams ? { depthTexture: new THREE.DepthTexture(rw, rh, THREE.UnsignedIntType) } : {}) }); const q = (a, d) => Math.max(2, Math.round(a / d)); this.a1 = mk(q(rw, 4), q(rh, 4)); this.b1 = mk(q(rw, 4), q(rh, 4)); this.a2 = mk(q(rw, 12), q(rh, 12)); this.b2 = mk(q(rw, 12), q(rh, 12)); if (L.beams) { this.v1 = mk(q(rw, 4), q(rh, 4)); this.v2 = mk(q(rw, 4), q(rh, 4)); } this.mirror.size(L.mirror ? q(rw, 1 / L.mirror) : 0, q(rh, 1 / (L.mirror || 1))); this.rw = rw; this.rh = rh;
     this.cam.aspect = W / H; this.cam.updateProjectionMatrix();
   }
   /** Watches real frame times and moves the quality level: down quickly, up slowly and only once per level. */
@@ -107,10 +120,14 @@ export class View {
     this.camera(run, X, ry, Z, Hh, dt, o); this.smoke.update(dt, this.cam.position); this.sparks.update(dt);
 
     // draw
-    const rd = this.rd; rd.info.reset(); rd.setRenderTarget(this.rt); rd.setClearColor(0, 1); rd.clear(); rd.render(this.scene, this.cam); this.marks.sent(); this.calls = rd.info.render.calls; this.tris = rd.info.render.triangles;
+    const rd = this.rd, wide = this.mode === 'finale' || this.mode === 'poster', airK = L.beams ? this.mode === 'finale' ? 1 - smooth(.4, 2.5, o.since || 0) : 1 : 0; rd.info.reset(); this.cam.updateMatrixWorld(); this.world.cull(this.cam, wide, L.dense, L.grass);
+    U.uPbr.value = L.pbr; U.uHalo.value = 1 - .4 * airK; this.marks.glow.visible = !!L.bloom; this.mirror.draw(rd, this.scene, this.cam, this, run, X, ry, Z, dt); this.fresh = false;
+    rd.setRenderTarget(this.rt); rd.setClearColor(0, 0); rd.clear(); rd.render(this.scene, this.cam); this.marks.sent(); this.calls = rd.info.render.calls; this.tris = rd.info.render.triangles;
     const run1 = (m, tgt) => { this.q.material = m; rd.setRenderTarget(tgt); rd.render(this.qs, this.qc); };
+    this.air = airK > .01; if (this.air) { const B = this.beamU, E = B.eye.value, M = this.m4 ??= new THREE.Matrix4(), v = this.v3 ??= new V3(), see = Bq && !eat && this.beast; B.dep.value = this.rt.depthTexture; B.from.value.copy(this.cam.position); B.iPV.value.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse).invert(); B.thick.value = clamp(.55 + this.world.theme.fogD * 110, .8, 1.5); if (see) { this.beast.mesh.updateMatrixWorld(); B.eyeF.value.set(Math.sin(Bq.h), (Bq.slope || 0) - .05, Math.cos(Bq.h)).normalize(); } for (const i of [0, 1]) { if (see) this.beast.eye(i, v, M); E[i].set(v.x, v.y, v.z, see ? 1 : 0); }
+      run1(this.mBeam[this.level], this.v1); const S = this.mBlur.uniforms, w = this.v1.width, h = this.v1.height; S.t.value = this.v1.texture; S.px.value.set(1 / w, 0); run1(this.mBlur, this.v2); S.t.value = this.v2.texture; S.px.value.set(0, 1 / h); run1(this.mBlur, this.v1); }
     if (L.bloom) { const D = this.mDown.uniforms, Bm = this.mBlur.uniforms; D.t.value = this.rt.texture; D.px.value.set(1 / this.rw, 1 / this.rh); run1(this.mDown, this.a1); const bl = (s, d, x, y) => { Bm.t.value = s.texture; Bm.px.value.set(x / d.width, y / d.height); run1(this.mBlur, d); }; bl(this.a1, this.b1, 1, 0); bl(this.b1, this.a1, 0, 1); bl(this.a1, this.b2, 1, 0); bl(this.b2, this.a2, 0, 1); bl(this.a2, this.b2, 2, 0); bl(this.b2, this.a2, 0, 2); }
-    const O = this.mOut.uniforms; O.t.value = this.rt.texture; O.b1.value = this.a1.texture; O.b2.value = this.a2.texture; O.bloom.value = L.bloom; O.asp.value = this.cam.aspect; O.speed.value = L.blur && !calm && this.mode === 'chase' ? clamp((c.speed - 11) / 20, 0, 1) : 0; O.warm.value += ((run.alive ? heat : 0) - O.warm.value) * Math.min(1, dt * 4); this.punch *= Math.exp(-dt * 5); O.flash.value = calm ? 0 : this.punch * .25; O.dread.value += ((Bq ? Bq.near ** 2 : 0) - O.dread.value) * Math.min(1, dt * 4); O.fade.value = mode_(o) * (o.fade ?? 1); run1(this.mOut, null);
+    const O = this.mOut.uniforms; O.t.value = this.rt.texture; O.b1.value = this.a1.texture; O.b2.value = this.a2.texture; O.air.value = this.v1?.texture || null; O.airK.value = airK; O.shade.value.set(...this.grade.shade); O.light.value.set(...this.grade.light); O.pop.value = this.grade.pop; O.sat.value = this.grade.sat; O.bloom.value = L.bloom; O.asp.value = this.cam.aspect; O.speed.value = L.blur && !calm && this.mode === 'chase' ? clamp((c.speed - 11) / 20, 0, 1) : 0; O.warm.value += ((run.alive ? heat : 0) - O.warm.value) * Math.min(1, dt * 4); this.punch *= Math.exp(-dt * 5); O.flash.value = calm ? 0 : this.punch * .25; O.dread.value += ((Bq ? Bq.near ** 2 : 0) - O.dread.value) * Math.min(1, dt * 4); O.fade.value = mode_(o) * (o.fade ?? 1); run1(this.mOut, null);
   }
   camera(run, X, Y, Z, H, dt, o) {
     const c = run.car, cam = this.cam, mode = this.mode = o.mode || 'chase', tall = clamp(1.25 - cam.aspect, 0, .75), calm = this.calm;

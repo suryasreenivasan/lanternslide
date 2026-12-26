@@ -16,32 +16,47 @@ export const U = {                        // uniforms every material shares
   uFog: { value: col(0x33507d) }, uFogGlow: { value: col(0x7e9cc6) }, uFogD: { value: .0045 }, uMistY: { value: new THREE.Vector2(0, 1) },
   uCar: { value: new V3() }, uCarF: { value: new V3(0, 0, 1) }, uHead: { value: 1 }, uFlame: { value: new THREE.Vector4(0, 0, 0, 0) },
   uEmber: { value: col(0xff9a3c) },
+  uTex: { value: null }, uPbr: { value: 1 },                                                                     // surfaces (surface.js) and whether to use them
+  uMir: { value: null }, uMirM: { value: new THREE.Matrix4() }, uMirP: { value: new THREE.Vector4(0, 1, 0, 0) }, uMirOn: { value: new THREE.Vector2(0, 0) },   // the mirror picture, how to look things up in it, its plane, and what it is for: x road, y sea
+  uHalo: { value: 1 },
 };
+/** Blending that also keeps count of what glows. The picture's alpha holds the glow, and only that feeds the bloom. */
+export const blend = (src, dst, srcA, dstA) => ({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: src, blendDst: dst, blendSrcAlpha: srcA, blendDstAlpha: dstA });
+export const VEIL = blend(THREE.SrcAlphaFactor, THREE.OneMinusSrcAlphaFactor, THREE.ZeroFactor, THREE.OneMinusSrcAlphaFactor), GLOW = blend(THREE.OneFactor, THREE.OneFactor, THREE.OneFactor, THREE.OneFactor);
 export const LIGHT = /* glsl */`
-uniform sampler2D uLight; uniform vec4 uBox; uniform vec3 uMoon,uMoonCol,uSky,uGround,uFog,uFogGlow,uCar,uCarF,uEmber; uniform float uFogD,uHead,uTime; uniform vec2 uMistY; uniform vec4 uFlame;
-vec3 lampAt(vec3 p){ return vec3(1.,.54,.21)*(.82*(1.-exp(-3.2*texture2D(uLight,(p.xz-uBox.xy)*uBox.zw).r))); }
+uniform sampler2D uLight; uniform vec4 uBox; uniform vec3 uMoon,uMoonCol,uSky,uGround,uFog,uFogGlow,uCar,uCarF,uEmber; uniform float uFogD,uHead,uTime; uniform vec2 uMistY; uniform vec4 uFlame; uniform float uPbr;
+vec3 gH,gE,gHd,gEd; float gFog;   // what lightAt worked out, kept for specAt: headlamp and flame, strength and direction
+vec3 lampAt(vec3 p){ return vec3(1.,.54,.21)*(.82*(1.-exp(-3.2*min(texture2D(uLight,(p.xz-uBox.xy)*uBox.zw).r,1.)))); }
 vec3 lightAt(vec3 p, vec3 n, float up){
   vec3 L = mix(uGround,uSky,n.y*.5+.5)*.84 + uMoonCol*max(dot(n,uMoon),0.)*.9;
   L += lampAt(p)*(.62+.38*n.y)*exp(-up*.16)*2.;
   vec3 d = p-uCar; float f = dot(d,uCarF); vec2 q = vec2(length(d-uCarF*f), f);
   float cone = smoothstep(.62,.12,q.x/(q.y*1.05+1.2))*smoothstep(.6,3.,f)*smoothstep(52.,9.,f);
-  L += vec3(.62,.74,.86)*cone*uHead*(.5+.5*max(dot(n,-normalize(d)),0.));
-  vec3 e = uFlame.xyz-p; float r = dot(e,e); L += uEmber*uFlame.w*(.35+.65*max(dot(n,e)/sqrt(r+.01),0.))*9./(r+7.);
+  gHd=-normalize(d); gH=vec3(.62,.74,.86)*cone*uHead; L += gH*(.5+.5*max(dot(n,gHd),0.));
+  vec3 e = uFlame.xyz-p; float r = dot(e,e); gEd=e/sqrt(r+.01); gE=uEmber*uFlame.w*9./(r+7.); L += gE*(.35+.65*max(dot(n,gEd),0.));
   return L; }
+// Cook-Torrance highlight: GGX spread, Schlick fresnel, with the shadowing folded into one term
+float shine(vec3 n,vec3 V,vec3 l,float a2,float k,float nv){ float nl=max(dot(n,l),0.); if(nl<=0.) return 0.; vec3 h=normalize(V+l); float nh=max(dot(n,h),0.), d=nh*nh*(a2-1.)+1.; return min(a2/(3.1416*d*d)*nl/(4.*(nv*(1.-k)+k)*(nl*(1.-k)+k)),6.); }
+vec3 specAt(vec3 n,vec3 V,float rough,vec3 f0){
+  float a=max(rough*rough,.03), a2=a*a, k=(rough+1.)*(rough+1.)*.125, nv=max(dot(n,V),.04); vec3 F=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-nv,5.); vec3 R=reflect(-V,n);
+  vec3 s=uMoonCol*1.5*min(shine(n,V,uMoon,a2,k,nv),1.6)+gH*2.4*shine(n,V,gHd,a2,k,nv)+gE*2.6*shine(n,V,gEd,a2,k,nv);
+  return F*(s+mix(uFog*.7,uSky*.9,smoothstep(-.2,.6,R.y))*(1.-rough*.85)); }
 vec3 fogged(vec3 c, vec3 p){
   vec3 v = p-cameraPosition; float d = length(v), g = pow(max(dot(v/d,uMoon)*.5+.5,0.),5.);
   float a = 1.-exp(-d*uFogD*(1.+.8*smoothstep(uMistY.y,uMistY.x,p.y)));
-  return mix(c, mix(uFog,uFogGlow,g*.8), clamp(a,0.,1.)); }
+  gFog=clamp(a,0.,1.); return mix(c, mix(uFog,uFogGlow,g*.8), gFog); }
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
 `;
-/** The one solid material. `frag` may change `alb` (colour), `n` (normal) and add to `add` (glow). */
-export function lit({ vert = '', frag = '', varying = '', attr = '', side, uniforms = {}, up = '0.', wind = 0, pre = '', pose = '' } = {}) {
-  return new THREE.ShaderMaterial({ side: side ?? THREE.FrontSide, uniforms: { ...U, ...uniforms },
-    vertexShader: `attribute vec3 color; ${attr} varying vec3 vC,vN,vP; varying float vUp; uniform float uTime; ${varying}
+/** The one solid material. `frag` may change `alb` (colour), `n` (normal), `rough`, `metal`, add to `add` (light of its own) and set `emi` (how much of it glows, 0 to 1).
+ *  layer: which surface of surface.js covers it (a number or GLSL), `scale` tiles a metre, `bump` how deep. local: the surface moves with the thing. shiny: false for leaves and grass. far: a uniform; copies shrink away at that distance. */
+export function lit({ vert = '', frag = '', varying = '', attr = '', side, uniforms = {}, up = '0.', wind = 0, pre = '', pose = '', layer = null, scale = .5, bump = 1, local = false, shiny = true, far = null } = {}) {
+  const tex = layer !== null; if (tex) varying += ' varying vec3 vQ,vQn;';
+  return new THREE.ShaderMaterial({ side: side ?? THREE.FrontSide, uniforms: { ...U, ...uniforms, ...(far ? { uFar: far } : {}) },
+    vertexShader: `attribute vec3 color; ${far ? 'uniform float uFar;' : ''} ${attr} varying vec3 vC,vN,vP; varying float vUp; uniform float uTime; ${varying}
 void main(){ vec3 p=position, nn=normal; ${pose} vC=color; vUp=${up};
 #ifdef USE_INSTANCING
-  mat4 m=modelMatrix*instanceMatrix; 
+  mat4 m=modelMatrix*instanceMatrix; ${far ? 'p*=smoothstep(uFar,uFar*.82,distance(m[3].xyz,cameraPosition));' : ''}
 #ifdef USE_INSTANCING_COLOR
   vC*=instanceColor;
 #endif
@@ -49,10 +64,12 @@ void main(){ vec3 p=position, nn=normal; ${pose} vC=color; vUp=${up};
   mat4 m=modelMatrix;
 #endif
   vec4 w=m*vec4(p,1.); ${wind ? `w.xz+=vec2(sin(uTime*1.7+w.x*.25+w.z*.2),cos(uTime*1.3+w.x*.2))*position.y*${wind.toFixed(4)};` : ''}
-  vN=normalize(mat3(m)*nn); vP=w.xyz; ${vert} gl_Position=projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: `varying vec3 vC,vN,vP; varying float vUp; ${varying} ${LIGHT} ${pre}
-void main(){ vec3 n=normalize(vN)${side === THREE.DoubleSide ? '*(gl_FrontFacing?1.:-1.)' : ''}, alb=vC, add=vec3(0.); vec3 V=normalize(cameraPosition-vP); ${frag}
-  vec3 c=alb*lightAt(vP,n,vUp)+add; gl_FragColor=vec4(fogged(c,vP),1.); }` });
+  vN=normalize(mat3(m)*nn); vP=w.xyz; ${tex ? local ? 'vQ=position; vQn=normal;' : 'vQ=vP; vQn=vN;' : ''} ${vert} gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `varying vec3 vC,vN,vP; varying float vUp; ${varying} ${tex ? 'uniform highp sampler2DArray uTex;' : ''} ${LIGHT} ${pre}
+void main(){ vec3 n=normalize(vN)${side === THREE.DoubleSide ? '*(gl_FrontFacing?1.:-1.)' : ''}, alb=vC, add=vec3(0.); vec3 V=normalize(cameraPosition-vP); float emi=0., rough=.8, metal=0.; vec4 tx=vec4(.5,.5,.8,.5);
+${tex ? `if(uPbr>.5){ vec3 an=abs(vQn); bool ty=an.y>.62, ts=an.x>an.z; tx=texture(uTex,vec3((ty?vQ.xz:ts?vQ.zy:vQ.xy)*${scale.toFixed(3)},${layer})); vec2 b=(tx.rg*2.-1.)*${bump.toFixed(2)}; n=normalize(n+${local ? 'vec3(b.x,b.y,-b.x)*.5' : '(ty?vec3(b.x,0.,b.y):ts?vec3(0.,b.y,b.x):vec3(b.x,b.y,0.))'}); alb*=.4+1.2*tx.a; rough=tx.b; }` : ''}
+${frag}
+  vec3 c=alb*(1.-.45*metal)*lightAt(vP,n,vUp)+add; ${shiny ? 'if(uPbr>.5) c+=specAt(n,V,rough,mix(vec3(.04),alb,metal));' : ''} c=fogged(c,vP); gl_FragColor=vec4(c,emi*(1.-gFog*.7)); }` });
 }
 
 /** Collects coloured triangles and boxes into one flat-shaded geometry. */
