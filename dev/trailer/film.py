@@ -8,7 +8,7 @@ from PIL import Image
 OUT = ROOT / "dev/out"; OUT.mkdir(exist_ok=True); mode = sys.argv[1]; t0 = time.time()
 size = (1920, 1080) if mode != "cues" else (320, 180)
 with Page("index.html", size, limit=1500 if mode == "full" else 110) as p:
-    p.wait("window.LS&&LS.ready", 40); print(p.js((ROOT / "dev/trailer/film.js").read_text("utf8"))); N = p.js("FILM.n"); at = [s * 30 for s in p.js("FILM.shots.map(s=>s.at)")]
+    p.wait("window.LS&&LS.ready", 40); p.js("LS.view.frame=()=>{};1") if mode == "cues" else 0; print(p.js((ROOT / "dev/trailer/film.js").read_text("utf8"))); N = p.js("FILM.n"); at = [s * 30 for s in p.js("FILM.shots.map(s=>s.at)")]
     if mode == "stills":
         want = sorted({round(float(x) * 30) for x in sys.argv[2].split(",")}); cols = int(sys.argv[3]) if len(sys.argv) > 3 else 3; ims = []
         shot = lambda i: max(a for a in at if a <= i); need = {}
