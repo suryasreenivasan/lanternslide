@@ -4,10 +4,11 @@ import { LAYER } from './surface.js';
 import { SHOULDER, rng } from '../course.js';
 const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), pv = new THREE.Vector3(), sv = new THREE.Vector3();
 
-/** One kind of thing. items: [x, y, z, turn, size, height, r, g, b, lean]. reach: metres at which copies have shrunk away. extra: only drawn on the higher quality levels. */
+/** One kind of thing. items: [x, y, z, turn, size, height, r, g, b, lean]. reach: metres at which copies have shrunk away. extra: only drawn on the higher quality levels.
+ *  from: copies nearer than this are left out, because a `detail` version of the same thing stands there. */
 export class Field {
-  constructor(geo, mat, items, { reach = 900, far, extra = false, mirror = false, name = '' } = {}) {
-    const n = items.length; Object.assign(this, { n, reach, far, extra, mirror, name, shown: 0, X: new Float32Array(n), Z: new Float32Array(n), M: new Float32Array(n * 16), C: new Float32Array(n * 3) });
+  constructor(geo, mat, items, { reach = 900, far, extra = false, mirror = false, name = '', from = 0, detail = false } = {}) {
+    const n = items.length; Object.assign(this, { n, reach, far, extra, mirror, name, from: from * from, detail, shown: 0, X: new Float32Array(n), Z: new Float32Array(n), M: new Float32Array(n * 16), C: new Float32Array(n * 3) });
     items.forEach((p, i) => { m4.compose(pv.set(p[0], p[1], p[2]), qt.setFromEuler(eu.set(p[9] || 0, p[3], 0, 'YXZ')), sv.set(p[4], p[5], p[4])).toArray(this.M, i * 16); this.X[i] = p[0]; this.Z[i] = p[2]; this.C.set([p[6], p[7], p[8]], i * 3); });
     const k = this.mesh = new THREE.InstancedMesh(geo, mat, n); k.setColorAt(0, new THREE.Color()); k.frustumCulled = false; k.instanceMatrix.setUsage(THREE.DynamicDrawUsage); k.instanceColor.setUsage(THREE.DynamicDrawUsage); if (mirror) k.layers.enable(1); this.all();
   }
@@ -16,7 +17,7 @@ export class Field {
   pick(x, z, dx, dz, reach, share) {
     const k = this.mesh, A = k.instanceMatrix.array, B = k.instanceColor.array, { M, C, X, Z } = this, R = reach * reach, n = Math.round(this.n * share), wide = !dx && !dz; let o = 0;
     // the ones close by go first, because the mirror picture draws only those
-    const near = this.mirror && !wide ? 80 * 80 : 0; for (let pass = near ? 0 : 1; pass < 2; pass++, this.close = pass === 1 ? o : this.close) for (let i = 0; i < n; i++) { const u = X[i] - x, v = Z[i] - z, d = u * u + v * v; if (d > R || (near && (d < near) !== !pass)) continue; if (!wide && d > 256) { const f = u * dx + v * dz; if (f < 0 || f * f < d * .1) continue; } for (let q = 0; q < 16; q++) A[o * 16 + q] = M[i * 16 + q]; B[o * 3] = C[i * 3]; B[o * 3 + 1] = C[i * 3 + 1]; B[o * 3 + 2] = C[i * 3 + 2]; o++; }
+    const near = this.mirror && !wide ? 80 * 80 : 0; for (let pass = near ? 0 : 1; pass < 2; pass++, this.close = pass === 1 ? o : this.close) for (let i = 0; i < n; i++) { const u = X[i] - x, v = Z[i] - z, d = u * u + v * v; if (d > R || d < this.from || (near && (d < near) !== !pass)) continue; if (!wide && d > 256) { const f = u * dx + v * dz; if (f < 0 || f * f < d * .1) continue; } for (let q = 0; q < 16; q++) A[o * 16 + q] = M[i * 16 + q]; B[o * 3] = C[i * 3]; B[o * 3 + 1] = C[i * 3 + 1]; B[o * 3 + 2] = C[i * 3 + 2]; o++; }
     if (!near) this.close = o; this.shown = k.count = o; k.visible = o > 0; for (const [a, s] of [[k.instanceMatrix, 16], [k.instanceColor, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, o * s); a.needsUpdate = o > 0; }
   }
 }

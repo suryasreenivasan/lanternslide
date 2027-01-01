@@ -35,7 +35,7 @@
     <div id="courses" role="list"></div>
     <div id="ride" role="group" aria-label="Your car for this road"></div>
     <div class="row"><button id="go" class="main" disabled>Drive</button><button id="car">Garage</button><button data-go="settings">Settings</button><a class="home" href="https://suryasreenivasan.github.io/">More projects</a></div>
-    <p class="keys"><kbd>↑</kbd> go <kbd>←</kbd><kbd>→</kbd> steer <kbd>Space</kbd> handbrake <kbd>↓</kbd> brake <kbd>C</kbd> look back <kbd>R</kbd> restart <kbd>Esc</kbd> pause</p></section>
+    <p class="keys"><kbd>↑</kbd> go <kbd>←</kbd><kbd>→</kbd> steer <kbd>Space</kbd> handbrake <kbd>↓</kbd> brake <kbd>C</kbd> look back <kbd>V</kbd> camera <kbd>R</kbd> restart <kbd>Esc</kbd> pause</p></section>
   <section id="garage"><h2 id="gname"></h2><div id="cars"></div><dl id="stats"></dl><div id="looks"></div><button id="gback" class="main">Done</button></section>
   <section id="dead"><h2>Rattlejaw got you</h2><p id="dnote"></p><div class="row"><button id="dretry" class="main">Try again</button><button id="droads">All roads</button></div></section>
   <section id="pause"><h2>Paused</h2><button id="resume" class="main">Keep driving</button><button id="again">Restart</button><button data-go="settings">Settings</button><button id="quit">All roads</button></section>
@@ -44,6 +44,7 @@
     <label>Driving help<select id="assist"><option value="1">On: catches slides for you</option><option value="0">Off: you can spin</option></select></label>
     <label>Motion<select id="motion"><option value="auto">Match this device</option><option value="full">Full: shake and speed blur</option><option value="calm">Calm: steady camera, no jumpscare</option></select></label>
     <label>Picture<select id="gfx"><option value="auto">Automatic</option><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option><option value="3">Full</option></select></label>
+    <label>Camera<select id="cam"><option value="0">Behind the car</option><option value="1">Over the bonnet</option></select></label>
     <label>Rattlejaw chases you<select id="beast"><option value="1">On</option><option value="0">Off</option></select></label>
     <label>Ghost of your best run (First Light)<select id="ghost"><option value="1">Show</option><option value="0">Hide</option></select></label>
     <button id="back" class="main">Done</button></section>

@@ -16,6 +16,7 @@ A 3D drifting game for the browser, set at night.
 | Steer | ← → or A D | Left stick | Drag on the left |
 | Handbrake | Space | A | Button |
 | Look behind | C | B or left bumper | Button |
+| Camera behind the car or over the bonnet | V | In Settings | In Settings |
 | Brake, reverse | ↓ or S | Left trigger | Button |
 | Restart | R | Y | ↺ |
 | Pause | Esc | Start | II |
@@ -36,6 +37,8 @@ On the mountain roads you can drop an inside wheel into the gutter in a bend. It
 The road decides your car. The first five roads give you ranks E, D, C, B and A, one each, and the last five are all rank S. Each rank has more power, a higher top speed and more grip, and sits lower and longer. **Want it harder? Pick a worse car for any road** from the row under the list. You can never pick a better one.
 
 In the garage you can paint all six cars and change the pattern, wheels and wing on each.
+
+They are my own designs, not copies of real cars. [A script](dev/car/car.py) models them in Blender: panels with real gaps, glass over a real cabin, lamps with bulbs inside, brakes behind the wheels, and soft shadow baked into every corner.
 
 ## Rattlejaw
 
@@ -69,6 +72,8 @@ Points only come from new road, so driving in circles earns nothing.
 
 Every effect is made in code while the road loads. There are no picture files in the game.
 
+- **Car paint.** A base coat with flakes under a clear coat. At High and Full the paint reflects what is really around the car: each frame redraws one side of a small cube of pictures, so trees, rails and lanterns slide over the bonnet. Tail lamps throw red light on the road ([car.js](js/gfx/car.js)).
+- **Trees.** Every tree is built from bent boughs with needles or leaves painted on them. Far from the camera a plainer tree stands in the same place ([trees.js](js/gfx/trees.js)).
 - **Surfaces.** Asphalt, rock, wood, stone, metal, car paint and snow each have their own colour, bumps and roughness, and catch the light accordingly ([surface.js](js/gfx/surface.js)).
 - **Roadside plants.** Grass, reeds, ferns, flowers, fallen leaves, snow drifts and marker posts, about 4,700 a road. The road's seed decides where each one goes, so a road always looks the same. All of them stand outside the rail ([scatter.js](js/gfx/scatter.js)).
 - **Reflections.** Wet road, the sea and the flooded terraces show a real mirror picture, broken up by ripples and rain ([mirror.js](js/gfx/mirror.js)).
@@ -77,10 +82,10 @@ Every effect is made in code while the road loads. There are no picture files in
 - **Dark roads.** The moon only shows the shapes of things. The road ahead is lit by your headlamps, your flame and the lanterns you light.
 - **Colour.** Each road has its own mood, with cool shadows and warm lights. It drains towards red as Rattlejaw gets close ([grade.js](js/gfx/grade.js)).
 
-| Picture setting | Colour mood | Surfaces, glow, light in the air | Extra plants | Reflections |
+| Picture setting | Colour mood | Surfaces, glow, light in the air | Extra plants | Reflections, on water and on the car |
 |---|---|---|---|---|
-| Low | yes | no | none | no |
-| Medium | yes | yes | half | no |
+| Low | yes | no | none | on the car, simplified |
+| Medium | yes | yes | half | on the car, simplified |
 | High (where Automatic starts) | yes | yes | three quarters | yes |
 | Full | yes | yes, finer | all | yes, sharper |
 
@@ -98,7 +103,7 @@ Then open http://127.0.0.1:8860. Every path is relative, so it also works on Git
 
 This drives the car with scripted drivers in headless Edge or Chrome. It checks that a slide holds steady, links left to right and recovers, that identical inputs give identical runs, and that every road can be finished. Then it plays the real page with key presses, touch and a pretend gamepad. `python dev/test.py quick` runs only the car and road checks. `python dev/gfx.py` checks that each picture effect is on at the right setting. `python dev/bench.py` measures frame times while playing, and `python dev/cost.py` measures what one picture costs.
 
-To rebuild Rattlejaw you need Blender 5: `blender -b -P dev/monster/rattlejaw.py -- export`. The top of that file lists the picture options.
+To rebuild the models you need Blender 5: `blender -b -P dev/car/car.py -- export` for the cars (a few minutes) and `blender -b -P dev/monster/rattlejaw.py -- export` for Rattlejaw. The top of each file lists the picture options.
 
 The trailer is made from real runs too: `python dev/trailer/film.py cues`, then `python dev/trailer/music.py`, then `python dev/trailer/film.py full` (needs ffmpeg, Pillow and numpy).
 
@@ -115,4 +120,4 @@ On a laptop with Intel UHD Graphics at 1366×768, Low, Medium and High run at ab
 
 ## Made with
 
-Everything you see and hear is made in code. The only model file is Rattlejaw's, made in Blender from a script; there are no sound files. Drawing uses [three.js](https://threejs.org) r183 (MIT licence), kept in `vendor/`. The game's own code is under the [MIT licence](LICENSE).
+Everything you see and hear is made in code. The only model files are the cars and Rattlejaw, both made in Blender from scripts; there are no sound files. Drawing uses [three.js](https://threejs.org) r183 (MIT licence), kept in `vendor/`. The game's own code is under the [MIT licence](LICENSE).

@@ -5,6 +5,7 @@ import { CARS, GRADES, LOOKS, carFor, checked, specOf, statsOf } from './garage.
 import { RULES, makeRun, resetRun, stepRun } from './run.js';
 import { makeDriver, drive } from './driver.js';
 import { View } from './gfx/view.js';
+import { loadCars } from './gfx/car.js';
 import { loadBeast } from './gfx/beast.js';
 import { Sound } from './audio.js';
 import { Input } from './input.js';
@@ -12,11 +13,12 @@ import { Intro } from './intro.js';
 const $ = s => document.querySelector(s), body = document.body, clamp = (x, a, b) => x < a ? a : x > b ? b : x, fmt = n => Math.round(n).toLocaleString('en-US'), clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 // ---- saved things ----
-const KEY = 'lanternslide1', save = { best: {}, set: { sfx: .8, music: .6, assist: '1', motion: 'auto', gfx: 'auto', ghost: '1', beast: '1' }, at: null, worse: {}, looks: null };
+const KEY = 'lanternslide1', save = { best: {}, set: { sfx: .8, music: .6, assist: '1', motion: 'auto', gfx: 'auto', ghost: '1', beast: '1', cam: '0' }, at: null, worse: {}, looks: null };
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { Object.assign(save.best, s.best); Object.assign(save.set, s.set); save.at = s.at; Object.assign(save.worse, s.worse); save.looks = s.looks; } } catch { }
 save.looks = checked(save.looks); for (const c of COURSES) if (!c.intro && save.best[c.id]) delete save.best[c.id].ghost;   // the see-through car is only for the first road
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { } };
 
+try { await loadCars(); } catch (e) { loadFailed('The cars did not load. Check your connection and refresh the page.'); throw e; }
 let view; try { view = new View($('#view')); } catch (e) { loadFailed('Lanternslide needs WebGL, and this browser would not start it. Try turning on hardware acceleration, or use another browser.'); throw e; }
 const sound = new Sound(); sound.vol = { sfx: save.set.sfx, music: save.set.music };
 let state = 'load', run, course, def, demo = makeDriver({ g: 8.5 }), acc = 0, last = 0, prev = { x: 0, z: 0, h: 0 }, rec = [], ghost = null, since = 0, tipStep = 0, tipT = 0, autopilot = null, picked, manual = false;
@@ -24,7 +26,7 @@ let state = 'load', run, course, def, demo = makeDriver({ g: 8.5 }), acc = 0, la
 let shown = -1; const mine = c => carFor(c, save.worse[c.id]), drivers = (n, again) => { if (n === shown && !again) return; shown = n; view.setCar(save.looks[n], n); };
 const calm = () => save.set.motion === 'calm' || save.set.motion === 'auto' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const input = new Input({ playing: () => state === 'play', blur: () => { if (state === 'play' && run.going && !manual) pause(); },
-  key(code) { sound.start(); if (state === 'intro') return enter(); if (state === 'play') { if (code === 'KeyR' || code === 'Backspace') restart(); if (code === 'Escape' || code === 'KeyP') pause(); } else if (state === 'pause') { if (code === 'Escape' || code === 'KeyP') resume(); if (code === 'KeyR') restart(); } else if (state === 'result' && since > .4) { if (code === 'KeyR') restart(); if (code === 'Escape') menu(); } else if (state === 'dead' && since > 1) { if (code === 'KeyR') restart(); if (code === 'Escape') menu(); } else if (screen === 'garage' && code === 'Escape') leaveGarage(); else if (state === 'menu' && screen === 'title') { const i = COURSES.findIndex(c => c.id === picked); if (code === 'ArrowLeft' || code === 'ArrowRight') swap(mine(COURSES[i]) + (code === 'ArrowLeft' ? -1 : 1)); if (code === 'ArrowDown' || code === 'ArrowUp') { const n = COURSES[(i + (code === 'ArrowDown' ? 1 : COURSES.length - 1)) % COURSES.length]; pick(n.id); $(`[data-id=${n.id}]`).focus(); } if (code === 'Enter' && document.activeElement === body) begin(picked); } },
+  key(code) { sound.start(); if (state === 'intro') return enter(); if (state === 'play') { if (code === 'KeyV') { save.set.cam = $('#cam').value = save.set.cam === '1' ? '0' : '1'; view.snap = true; store(); } if (code === 'KeyR' || code === 'Backspace') restart(); if (code === 'Escape' || code === 'KeyP') pause(); } else if (state === 'pause') { if (code === 'Escape' || code === 'KeyP') resume(); if (code === 'KeyR') restart(); } else if (state === 'result' && since > .4) { if (code === 'KeyR') restart(); if (code === 'Escape') menu(); } else if (state === 'dead' && since > 1) { if (code === 'KeyR') restart(); if (code === 'Escape') menu(); } else if (screen === 'garage' && code === 'Escape') leaveGarage(); else if (state === 'menu' && screen === 'title') { const i = COURSES.findIndex(c => c.id === picked); if (code === 'ArrowLeft' || code === 'ArrowRight') swap(mine(COURSES[i]) + (code === 'ArrowLeft' ? -1 : 1)); if (code === 'ArrowDown' || code === 'ArrowUp') { const n = COURSES[(i + (code === 'ArrowDown' ? 1 : COURSES.length - 1)) % COURSES.length]; pick(n.id); $(`[data-id=${n.id}]`).focus(); } if (code === 'Enter' && document.activeElement === body) begin(picked); } },
   pad(i) { sound.start(); if (state === 'intro') return enter(); if (state === 'play') { if (i === 3) restart(); if (i === 9) pause(); } else if (state === 'pause') { if (i === 9 || i === 0) resume(); if (i === 3) restart(); if (i === 1) menu(); } else if (state === 'result') { if (i === 3) restart(); if (i === 0) nextRoad(); if (i === 1) menu(); } else if (state === 'dead') { if (since > 1 && (i === 0 || i === 3)) restart(); if (since > 1 && i === 1) menu(); } else if (screen === 'garage') { const b = [...document.querySelectorAll('#garage button:not(:disabled)')], n = b.indexOf(document.activeElement); if (i === 1) leaveGarage(); else if (i === 0) document.activeElement?.click(); else if (i > 11) b[(n + (i === 12 || i === 14 ? -1 : 1) + b.length) % b.length]?.focus(); } else if (screen === 'title') { if (i === 2) return garage(); const n = COURSES.findIndex(c => c.id === picked); if (i === 14 || i === 15) swap(mine(COURSES[n]) + (i === 14 ? -1 : 1)); if (i === 12) pick(COURSES[(n + COURSES.length - 1) % COURSES.length].id); if (i === 13) pick(COURSES[(n + 1) % COURSES.length].id); if (i === 0 || i === 9) begin(picked); } } });
 input.touch($('#touch')); const touchy = matchMedia('(pointer: coarse)').matches; body.classList.toggle('touchy', touchy); if (touchy) input.kind = 'touch';
 let screen = 'title', from = 'title';
@@ -164,7 +166,7 @@ function tick(dt) {
   const k = acc / DT, pose = { x: prev.x + (run.car.x - prev.x) * k, z: prev.z + (run.car.z - prev.z) * k, h: prev.h + wrap(run.car.h - prev.h) * k }; let g = null;
   if (ghost && playing && save.set.ghost === '1') { const f = run.t * 20, i = Math.floor(f) * 3, d = ghost.d; if (i + 5 < d.length) { const u = f % 1, L = q => d[i + q] + (d[i + 3 + q] - d[i + q]) * u; g = { x: L(0) / 50, z: L(1) / 50, h: d[i + 2] / 500 + wrap((d[i + 5] - d[i + 2]) / 500) * u }; locate(course, g.x, g.z, ghost.at.i, ghost.at, 14); if (Math.hypot(course.x[ghost.at.i] - g.x, course.z[ghost.at.i] - g.z) > 14) locate(course, g.x, g.z, 0, ghost.at, course.n); g.y = ghost.at.y; } }
   const back = playing && !!held.back; body.classList.toggle('back', back);
-  view.calm = calm(); view.frame(run, pose, state === 'pause' ? 0 : dt, { mode: state === 'result' ? (since > .7 ? 'finale' : 'chase') : back ? 'back' : 'chase', since: since - .7, ghost: g, brake, frozen: state === 'pause', beast: behind(state === 'pause' ? 0 : dt) });
+  view.calm = calm(); view.frame(run, pose, state === 'pause' ? 0 : dt, { mode: state === 'result' ? (since > .7 ? 'finale' : 'chase') : back ? 'back' : save.set.cam === '1' ? 'bonnet' : 'chase', since: since - .7, ghost: g, brake, frozen: state === 'pause', beast: behind(state === 'pause' ? 0 : dt) });
   sound.beast(playing && run.beast && !run.slain ? closeness() : null, run.beast?.walked);
   const heat = run.alive ? run.heat : 0; sound.drive(run, state !== 'play'); sound.music(state === 'result' ? .3 : heat, state === 'menu'); if (playing) { hud(dt); stomp(); lesson(dt); }
 }
@@ -193,7 +195,7 @@ function loop(now) { requestAnimationFrame(loop); const ms = now - last; last = 
 const click = (id, f) => $(id).addEventListener('click', () => { sound.start(); sound.play('ui'); f(); });
 click('#go', () => begin(picked)); click('#resume', resume); click('#again', restart); click('#quit', menu); click('#next', nextRoad); click('#retry', restart); click('#roads', menu); click('#car', garage); click('#gback', leaveGarage); click('#dretry', restart); click('#droads', menu); click('#back', () => show(from)); click('#tpause', pause); click('#tretry', restart);
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { from = screen; show(b.dataset.go); }));
-for (const k of ['sfx', 'music', 'assist', 'motion', 'gfx', 'ghost', 'beast']) { const e = $('#' + k); e.value = save.set[k]; e.addEventListener('input', () => { save.set[k] = e.type === 'range' ? +e.value : e.value; store(); if (e.type === 'range') sound.setVol(k, +e.value); if (k === 'gfx') gfx(); if (k === 'assist' && run) run.assist = +e.value; }); }
+for (const k of ['sfx', 'music', 'assist', 'motion', 'gfx', 'ghost', 'beast', 'cam']) { const e = $('#' + k); e.value = save.set[k]; e.addEventListener('input', () => { save.set[k] = e.type === 'range' ? +e.value : e.value; store(); if (e.type === 'range') sound.setVol(k, +e.value); if (k === 'gfx') gfx(); if (k === 'assist' && run) run.assist = +e.value; }); }
 const gfx = () => { view.auto = save.set.gfx === 'auto'; view.setLevel(view.auto ? 2 : +save.set.gfx); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') pause(); });
 

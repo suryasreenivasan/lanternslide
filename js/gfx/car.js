@@ -1,69 +1,88 @@
-// The car: an invented little wedge coupe with a lantern basket on its roof. Built from numbers, no model file.
-// look: the choices in garage.js. rank: adds body parts as the car goes from E (0) to S (5).
-import { THREE, Mesher, lit, col, U, VEIL } from './kit.js';
+// The cars. Shapes come from Blender (dev/car/car.py); this file puts one together, paints it and turns its wheels.
+// look: the choices in garage.js. rank: which of the six bodies, E (0) to S (5).
+import { THREE, LIGHT, U, VEIL, blend, col } from './kit.js';
 import { PAINTS, TRIMS, RIMCOLS, CARS } from '../garage.js';
-const DARK = col(0x161a2a), GLASS = col(0x1a2b47), GREY = col(0x59627a), LAMP = col(0xeaf3ff), TAIL = col(0xff2a18);
-// aMat: 0 dull, 1 paint, 2 glass, 3 headlamp, 4 tail lamp
-const paint = uniforms => lit({ attr: 'attribute float aMat;', varying: 'varying float vM; varying vec3 vL;', vert: 'vM=aMat; vL=position;', uniforms, layer: 'vM<.5?0.:vM<1.5?6.:0.', scale: 1.5, bump: .5, local: true, pre: 'uniform float uBrake,uRip;', frag: `
-    if(uRip>.5){ bool top=vL.y>.93+.05*sin(vL.x*31.+vL.z*23.)&&abs(vL.x)<.8&&vL.z>-1.36&&vL.z<.78; if(top==(uRip<1.5)) discard; }
-    vec3 R=reflect(-V,n); float fr=pow(1.-max(dot(n,V),0.),3.); 
-    if(vM>.5&&vM<2.5){ vec3 sky=mix(uFog,uSky*1.1,smoothstep(-.1,.7,R.y))+uFogGlow*pow(max(dot(R,uMoon),0.),24.)*1.6+lampAt(vP+R*5.)*1.4*smoothstep(-.3,.5,R.y); add+=sky*(vM<1.5?.1+.5*fr:.28+.6*fr); }
-    if(vM>1.5&&vM<2.5) rough=.08; if(vM>2.5&&vM<3.5){ add+=vec3(.9,.95,1.); emi=1.; } if(vM>3.5){ add+=vec3(.5,.05,.03)+vec3(.6,.25,.15)*uBrake; emi=.4+.6*uBrake; }` });
-export function makeCarModel(ghost = false, look = CARS[0].look, rank = 0) {
-  const body = new Mesher(), RED = col(PAINTS[look.paint].c), CREAM = col(TRIMS[look.trim].c), RIM = col(RIMCOLS[look.rimc].c), BRASS = col(rank > 4 ? 0xf0c052 : 0xb98a45), two = look.style === 0, hood = look.style === 1, wide = rank > 1 ? .035 : 0;
-  // lower body, nose to tail: z, half width, underside, shoulder height, middle height
-  const st = [[2.1, .62, .34, .5, .52], [2.02, .76, .24, .56, .59], [1.72, .84, .2, .64, .69], [1.0, .87, .2, .72, .79], [.62, .87, .2, .76, .85], [-.9, .87, .2, .8, .88], [-1.35, .88, .2, .83, .9], [-1.9, .84, .24, .82, .87], [-2.08, .78, .32, .76, .8]];
-  const ring = ([z, w, y0, y1, y2]) => [[0, y0, z], [w * .92, y0, z], [w, y0 + (y1 - y0) * .42, z], [w * .985, y0 + (y1 - y0) * .58, z], [w * .9, y1, z], [w * .55, y2, z], [0, y2 + .005, z]];
-  for (let i = 0; i + 1 < st.length; i++) {
-    const A = ring(st[i]), B = ring(st[i + 1]);
-    for (let j = 0; j + 1 < A.length; j++) {
-      const k = j === 0 ? DARK : j === 1 && (two || hood) || j === 2 && two || j === 5 && i < 4 && hood ? CREAM : RED, m = j ? 1 : 0;
-      body.quad(A[j], B[j], B[j + 1], A[j + 1], k, m);
-      const f = q => [-q[0], q[1], q[2]]; body.quad(f(A[j]), f(A[j + 1]), f(B[j + 1]), f(B[j]), k, m);
-    }
+// what a point is made of, the same numbers as in car.py
+const DULL = 0, PAINT = 1, GLASS = 2, HEAD = 3, TAIL = 4, METAL = 5, GLOSS = 6, LENS = 7, CABIN = 8, TRIM = 9, BRASS = 10, REDLENS = 11, RIM = 12, TYRE = 13, CHROME = 14, AMBER = 15;
+const CLEAR = new Set([GLASS, LENS, REDLENS]), AXLES = [[.79, 1.22], [-.79, 1.22], [.79, -1.3], [-.79, -1.3]];
+let parts = null;
+/** Reads assets/cars.bin: bodies, wings, wheels and the lantern cradle. Halves are mirrored here. */
+export async function loadCars(url = 'assets/cars.bin') {
+  const r = await fetch(url); if (!r.ok) throw new Error('cars ' + r.status);
+  const buf = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), pad = q => q + (-q & 3); let o = 4 + n; parts = {};
+  for (const h of head) {
+    const N = h.verts, T = h.tris, P = new Int16Array(buf, o, N * 3); o += pad(N * 6); const Q = new Int8Array(buf, o, N * 4); o += N * 4; const A = new Uint8Array(buf, o, N); o += pad(N); const I = new Uint16Array(buf, o, T * 3); o += pad(T * 6);
+    const k = h.half ? 2 : 1, p = new Float32Array(N * 3 * k), q = new Int8Array(N * 4 * k), m = new Uint8Array(N * k), x = new Uint32Array(T * 3 * k);
+    for (let s = 0; s < k; s++) { const f = s ? -1 : 1; for (let i = 0; i < N; i++) { const a = (s * N + i) * 3, b = (s * N + i) * 4; p[a] = P[i * 3] / 8000 * f; p[a + 1] = P[i * 3 + 1] / 8000; p[a + 2] = P[i * 3 + 2] / 8000; q[b] = Q[i * 4] * f; q[b + 1] = Q[i * 4 + 1]; q[b + 2] = Q[i * 4 + 2]; q[b + 3] = A[i] >> 1; m[s * N + i] = Q[i * 4 + 3]; }
+      for (let i = 0; i < T * 3; i += 3) { const a = (s * T * 3) + i; x[a] = I[i] + s * N; x[a + 1] = I[i + (s ? 2 : 1)] + s * N; x[a + 2] = I[i + (s ? 1 : 2)] + s * N; } }
+    parts[h.name] = { ...h, p, q, m, x };
   }
-  for (const [s, d] of [[st[0], 1], [st.at(-1), -1]]) { const r = ring(s), f = r.map(q => [-q[0], q[1], q[2]]).reverse(), all = [...r, ...f]; for (let i = 1; i + 1 < all.length; i++) d < 0 ? body.tri(all[0], all[i + 1], all[i], DARK, 0) : body.tri(all[0], all[i], all[i + 1], DARK, 0); }
-  // cabin: glass frustum, roof, pillars
-  const g0 = [[-.74, .84, .72], [.74, .84, .72], [.76, .87, -1.3], [-.76, .87, -1.3]], g1 = [[-.55, 1.24, -.02], [.55, 1.24, -.02], [.57, 1.25, -.78], [-.57, 1.25, -.78]];
-  body.quad(g0[1], g1[1], g1[0], g0[0], GLASS, 2); body.quad(g0[2], g1[2], g1[1], g0[1], GLASS, 2); body.quad(g0[3], g1[3], g1[2], g0[2], GLASS, 2); body.quad(g0[0], g1[0], g1[3], g0[3], GLASS, 2);
-  body.box(0, 1.265, -.4, 1.16, .05, .82, RED, 1, [.94, .94]);
-  const bar = (a, b, w) => { for (const s of [1, -1]) { const A = [a[0] * s, a[1], a[2]], B = [b[0] * s, b[1], b[2]], o = [.012 * s, .012, 0]; const q = [[A[0] + o[0], A[1] + o[1], A[2] - w], [A[0] + o[0], A[1] + o[1], A[2] + w], [B[0] + o[0], B[1] + o[1], B[2] + w * .8], [B[0] + o[0], B[1] + o[1], B[2] - w * .8]]; s > 0 ? body.quad(q[0], q[3], q[2], q[1], RED, 1) : body.quad(q[0], q[1], q[2], q[3], RED, 1); } };
-  bar([.75, .85, .68], [.56, 1.25, -.02], .05); bar([.76, .86, -.35], [.57, 1.25, -.42], .06); bar([.77, .87, -1.18], [.58, 1.25, -.74], .13);
-  // wheel arches, skirts, lip, wing, mirrors
-  for (const s of [1, -1]) for (const z of [1.22, -1.3]) for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI, b = (i + 1) / 7 * Math.PI, r0 = .37, r1 = .46 + wide * .6, X = (.9 + wide) * s, x2 = .8 * s, P = (r, t, x) => [x, .31 + Math.sin(t) * r, z + Math.cos(t) * r]; const q = [P(r0, a, X), P(r1, a, X * .985), P(r1, b, X * .985), P(r0, b, X)], c = [P(r1, a, X * .985), P(r1, a, x2), P(r1, b, x2), P(r1, b, X * .985)]; if (s > 0) { body.quad(...q, RED, 1); body.quad(...c, RED, 1); } else { body.quad(q[0], q[3], q[2], q[1], RED, 1); body.quad(c[0], c[3], c[2], c[1], RED, 1); }
-    if (!i) { const d = []; for (let j = 0; j <= 10; j++) { const t = j / 10 * Math.PI; d.push([s * (.885 + wide), .31 + Math.sin(t) * .38, z + Math.cos(t) * .38]); } for (let j = 1; j < 10; j++) s > 0 ? body.tri(d[0], d[j], d[j + 1], DARK) : body.tri(d[0], d[j + 1], d[j], DARK); } }
-  body.box(0, .23, 2.02, 1.56, .05, .3, DARK); body.box(0, .4, 2.09, 1.1, .1, .06, DARK);
-  for (const s of [1, -1]) { body.box(.89 * s, .23, -.04, .08, .1, 1.7, DARK); body.box(.86 * s, .92, .42, .2, .11, .12, RED, 1);
-    body.box(.55 * s, .74, 1.72, .3, .15, .16, RED, 1); body.box(.55 * s, .745, 1.805, .24, .105, .02, LAMP, 3); body.box(.5 * s, .68, -2.07, .44, .12, .04, TAIL, 4); body.box(.34 * s, .26, -2.1, .11, .09, .1, GREY); }
-  // wing
-  const wing = look.wing, plate = (y, z, sx, k) => body.box(0, y, z, sx, .035, .32, k, 1), stand = (y0, y1, z) => { for (const s of [1, -1]) body.box(.5 * s, (y0 + y1) / 2, z, .045, y1 - y0, .14, DARK); };
-  if (wing === 1) body.box(0, .925, -1.97, 1.5, .07, .2, RED, 1, [1, .5]);
-  if (wing === 2) { plate(1.08, -1.88, 1.5, RED); stand(.85, 1.08, -1.86); }
-  if (wing > 2) { plate(1.3, -1.98, 1.62, wing === 4 ? RED : CREAM); stand(.85, 1.3, -1.9); if (wing === 4) plate(1.12, -1.92, 1.5, CREAM); for (const s of [1, -1]) body.box(.82 * s, wing === 4 ? 1.21 : 1.29, -1.96, .03, wing === 4 ? .34 : .2, .4, RED, 1); }
-  // what each rank adds: D a front lip and deeper skirts, C wide arches (above), B bonnet vents, A canards and a diffuser, S twin pipes and a gold basket
-  if (rank > 0) { body.box(0, .27, 2.03, 1.56, .07, .22, CREAM, 1); for (const s of [1, -1]) body.box(.93 * s, .19, -.04, .07, .06, 1.72, CREAM, 1); }
-  if (rank > 2) for (const s of [1, -1]) for (const z of [1.12, 1.28, 1.44]) body.box(.3 * s, .775 - (z - 1.12) * .22, z, .32, .03, .06, DARK);
-  if (rank > 3) { for (const s of [1, -1]) for (const y of [.36, .47]) body.box(.8 * s, y, 1.76, .24, .02, .2, CREAM, 1); for (const q of [-.45, -.15, .15, .45]) body.box(q, .3, -1.98, .03, .14, .26, DARK); }
-  if (rank > 4) for (const q of [.24, .44]) body.box(q, .3, -2.17, .11, .1, .12, BRASS, 1);
-  if (look.style === 2) { for (const s of [1, -1]) { body.box(.2 * s, 1.292, -.4, .16, .012, .78, CREAM, 1); for (let i = 1; i < 4; i++) { const [z0, , , , h0] = st[i], [z1, , , , h1] = st[i + 1], P = (x, y, z) => [x, y + .012, z], q = [P(.2 * s - .08, h0, z0), P(.2 * s + .08, h0, z0), P(.2 * s + .08, h1, z1), P(.2 * s - .08, h1, z1)]; body.quad(q[0], q[1], q[2], q[3], CREAM, 1); body.quad(q[0], q[3], q[2], q[1], CREAM, 1); } } }
-  body.box(0, .33, -2.05, 1.4, .16, .1, DARK);
-  // lantern basket
-  for (const s of [1, -1]) { body.box(.3 * s, 1.33, -.4, .035, .1, .5, BRASS); for (const z of [-.62, -.18]) body.box(.24 * s, 1.5, z + .0, .025, .34, .025, BRASS); }
-  body.box(0, 1.36, -.4, .56, .03, .56, BRASS); body.lathe([[.3, 1.67, BRASS, 0], [.24, 1.74, BRASS, 0], [.0, 1.84, BRASS, 0]], 8, 0, -.4);
-  // each rank has its own proportions
-  const C = CARS[rank]; for (let i = 0; i < body.p.length; i += 3) { const y = body.p[i + 1], z = body.p[i + 2]; if (y > .86) body.p[i + 1] = .86 + (y - .86) * C.roof; if (z > 1.72) body.p[i + 2] = 1.72 + (z - 1.72) * C.nose; if (z < -1.75) body.p[i + 2] = -1.75 + (z + 1.75) * C.tail; }
-  const uniforms = { uBrake: { value: 0 }, uLampOn: { value: 1 }, uRip: { value: 0 } };   // uRip: 1 leaves the roof out, 2 draws only the roof
-  const mat = ghost ? new THREE.ShaderMaterial({ ...VEIL, uniforms: { ...U, uA: { value: .3 } }, vertexShader: 'varying vec3 vN,vP; void main(){ vec4 w=modelMatrix*vec4(position,1.); vN=mat3(modelMatrix)*normal; vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: 'varying vec3 vN,vP; uniform float uA; void main(){ float f=1.-abs(dot(normalize(vN),normalize(cameraPosition-vP))); gl_FragColor=vec4(vec3(.62,.84,1.),uA*(.25+f*1.1)); }' })
-    : paint(uniforms);
-  const root = new THREE.Group(), shell = new THREE.Group(), geo = body.geo(); root.add(shell); shell.add(new THREE.Mesh(geo, mat));
-  const roof = ghost ? null : new THREE.Mesh(geo, paint({ ...uniforms, uRip: { value: 2 } })); if (roof) { roof.matrixAutoUpdate = roof.frustumCulled = roof.visible = false; }
-  // wheels
-  const w = new Mesher(), W = .115, turn = q => q; { const N = 16, P = (r, i, x) => { const a = i / N * 6.28318; return [x, Math.cos(a) * r, Math.sin(a) * r]; };
-    for (let i = 0; i < N; i++) { w.quad(P(.31, i, -W), P(.31, i + 1, -W), P(.31, i + 1, W), P(.31, i, W), DARK); for (const s of [1, -1]) { const q = [P(.31, i, W * s), P(.31, i + 1, W * s), P(.21, i + 1, W * s * 1.02), P(.21, i, W * s * 1.02)], sp = look.rims === 2 || (look.rims ? i % 2 === 0 : i % 4 < 2), r = [P(.21, i, W * s * 1.02), P(.21, i + 1, W * s * 1.02), [W * s * .7, 0, 0]]; if (s > 0) { w.quad(...q, DARK); w.tri(...r, sp ? RIM : DARK, sp ? 1 : 0); } else { w.quad(q[0], q[3], q[2], q[1], DARK); w.tri(r[0], r[2], r[1], sp ? RIM : DARK, sp ? 1 : 0); } } } }
-  const wg = w.geo(), wheels = [[.79, 1.22], [-.79, 1.22], [.79, -1.3], [-.79, -1.3]].map(([x, z]) => { const h = new THREE.Group(), m = new THREE.Mesh(wg, mat); h.position.set(x, .31, z); h.add(m); root.add(h); return { h, m }; });
+}
+/** Joins pieces into one geometry, and returns it twice: what is solid, and what you can see through. Each piece: [part, x, y, z]. */
+function join(list) {
+  let N = 0; const solid = [], clear = []; for (const [g] of list) N += g.m.length; const p = new Float32Array(N * 3), q = new Int8Array(N * 4), m = new Float32Array(N); let o = 0;
+  for (const [g, x = 0, y = 0, z = 0] of list) { p.set(g.p, o * 3); q.set(g.q, o * 4); m.set(g.m, o); if (x || y || z) for (let i = o; i < o + g.m.length; i++) { p[i * 3] += x; p[i * 3 + 1] += y; p[i * 3 + 2] += z; } for (let i = 0; i < g.x.length; i += 3) (CLEAR.has(g.m[g.x[i]]) ? clear : solid).push(g.x[i] + o, g.x[i + 1] + o, g.x[i + 2] + o); o += g.m.length; }
+  const A = { position: new THREE.BufferAttribute(p, 3), aN: new THREE.BufferAttribute(q, 4, true), aMat: new THREE.BufferAttribute(m, 1) };
+  return [solid, clear].map(ix => { const g = new THREE.BufferGeometry(); for (const k in A) g.setAttribute(k, A[k]); g.setIndex(new THREE.BufferAttribute(new Uint32Array(ix), 1)); return g; });
+}
+const VERT = `attribute vec4 aN; attribute float aMat; uniform vec3 uCol[16]; uniform vec4 uMat[16]; varying vec3 vN,vP,vL,vK; varying vec4 vS; varying float vM,vA;
+  void main(){ vec4 w=modelMatrix*vec4(position,1.); int i=int(aMat+.5); vL=position; vM=aMat; vA=aN.w; vK=uCol[i]; vS=uMat[i]; vN=mat3(modelMatrix)*aN.xyz; vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
+// uMat: how rough, how metallic, how strong the clear coat is, how see-through (1 is solid)
+const FRAG = clear => `varying vec3 vN,vP,vL,vK; varying vec4 vS; varying float vM,vA; uniform float uBrake,uRip,uBelt,uStyle,uEnvOn; uniform vec3 uTrim; uniform samplerCube uEnv; ${LIGHT}
+  /* what a ray leaving the car sees: the live picture of the surroundings, or a guess from the sky and the lanterns */
+  vec3 around(vec3 R,float rough){
+    vec3 g=mix(uFog*.55,uSky*1.05,smoothstep(-.05,.65,R.y)); g+=uFogGlow*pow(max(dot(R,uMoon),0.),40.)*1.3*(1.-rough);
+    if(uEnvOn<.5){ float a=0.; for(int i=1;i<4;i++) a+=dot(lampAt(vP+R*float(i*i)*1.3),vec3(.5)); return mix(uGround*.35,g,smoothstep(-.18,.06,R.y))+vec3(1.,.55,.22)*a*.34*smoothstep(.75,.0,abs(R.y)); }
+    vec4 c=textureLod(uEnv,R,rough*6.); return c.rgb*(1.+3.*c.a); }
+  void main(){
+    float M=floor(vM+.5); bool paint=M==1.;
+    if(uRip>.5){ bool top=vL.y>uBelt+.07+.035*sin(vL.x*31.+vL.z*23.)&&abs(vL.x)<.70&&vL.z>-1.45&&vL.z<.62; if(top==(uRip<1.5)) discard; }
+    vec3 n=normalize(vN), V=normalize(cameraPosition-vP), k=vK; if(dot(n,V)<0.) n=normalize(n-V*dot(n,V)*1.02); float rough=vS.x, metal=vS.y, coat=vS.z, emi=0.; vec3 add=vec3(0.);
+    if(paint){ float e=fwidth(vL.x)+fwidth(vL.y); 
+      if(uStyle<.5) k=mix(uTrim,k,smoothstep(.0,e,vL.y-.47-.018*vL.z)); else if(uStyle<1.5) k=mix(k,uTrim,step(.72,vL.z)*step(vL.z,2.3)*smoothstep(.0,e,.66-abs(vL.x))*step(.52,vL.y)*step(.35,n.y)); else if(uStyle<2.5) k=mix(k,uTrim,smoothstep(.0,e,.075-abs(abs(vL.x)-.20))*step(.52,vL.y)*smoothstep(-.35,-.2,n.y));
+      vec3 c=floor(vL*260.); float fl=h21(c.xy+c.z*17.3); n=normalize(n+(vec3(fl,h21(c.yz+3.1),h21(c.zx+7.7))-.5)*.05); }   // flakes in the paint
+    if(M==13.){ float r=length(vL.yz); if(r>.300){ float a=atan(vL.y,vL.z)*26., b=abs(vL.x); k*=1.-.7*step(.82,sin(a+b*60.))*step(.022,b)-.75*step(abs(b-.032),.005)-.75*step(abs(b-.074),.004); } else k*=.9+.5*step(.262,r)*step(r,.266); }
+    float nv=max(dot(n,V),0.), ao=mix(1.,vA*vA*(3.-2.*vA),.95), F=pow(1.-nv,5.); vec3 R=reflect(-V,n), L=lightAt(vP,n,0.);
+    if(uEnvOn>.5){ vec4 q=textureLod(uEnv,n,5.5); L=mix(L*.62,q.rgb*1.5+uMoonCol*max(dot(n,uMoon),0.)*.55+gE*(.3+.7*max(dot(n,gEd),0.))*.8+gH*.3,.72); }
+    float seen=ao*smoothstep(-.55,.15,R.y+.35);
+    vec3 c=k*(paint?k*.55+.30:vec3(1.))*(1.-.82*metal)*L*ao, f0=mix(vec3(.04),k,metal);
+    c+=specAt(n,V,max(rough,.16),f0)*ao*(paint?.8:1.);
+    c+=(f0*(1.-.5*rough)+(1.-rough)*F*.6)*around(R,rough)*seen*mix(.5,1.15,metal);          // the base layer, blurred by its roughness
+    if(coat>0.){ vec3 r=around(reflect(-V,normalize(vN)),0.); c*=1.-.3*F; c+=(.20+.80*F)*r*seen*coat*1.9; c+=specAt(normalize(vN),V,.14,vec3(.05))*ao*coat*.9; }   // the clear coat, sharp
+    if(M==3.){ c=vec3(1.,.99,.95); emi=1.; } if(M==4.){ c=mix(vec3(1.,.16,.09),vec3(1.,.55,.42),uBrake); emi=.62+.38*uBrake; } if(M==15.) c+=vec3(.16,.06,.0);
+    ${clear ? `float a=vS.w; vec3 sh=(.05+.9*F)*around(R,0.)*(.4+.6*vA)*(M==2.?1.1:.8); gl_FragColor=vec4(k*L*a*.8+sh+(M==11.?vec3(.40,.016,.012)*(.8+1.5*uBrake):vec3(0.)),min(1.,a+F*.5));` : 'c=fogged(c,vP); gl_FragColor=vec4(c,emi*(1.-gFog*.7));'} }`;
+const flat = (l, rank) => {
+  const C = Array.from({ length: 16 }, () => new THREE.Color()), S = Array.from({ length: 16 }, () => new THREE.Vector4(.6, 0, 0, 1)), set = (i, c, ...s) => { C[i].copy(c.isColor ? c : col(c)); S[i].set(...s); }, soot = l.paint === 7;
+  set(DULL, 0x0b0d13, .85, 0, 0, 1); set(PAINT, PAINTS[l.paint].c, soot ? .3 : .42, .3, 1, 1); set(GLASS, 0x0a0f18, .05, 0, 0, .62); set(HEAD, 0xffffff, .2, 0, 0, 1); set(TAIL, 0xff2a18, .2, 0, 0, 1); set(METAL, 0x6d7482, .38, 1, 0, 1); set(GLOSS, 0x0c0e15, .16, 0, .7, 1); set(LENS, 0x9fb0c4, .03, 0, 0, .10); set(CABIN, 0x1b1e28, .8, 0, 0, 1);
+  set(TRIM, TRIMS[l.trim].c, .34, .1, .6, 1); set(BRASS, rank > 4 ? 0xf0c052 : 0xc8954a, .26, .9, 0, 1); set(REDLENS, 0x5c0a0a, .03, 0, 0, .24); set(RIM, RIMCOLS[l.rimc].c, l.rimc === 3 ? .3 : .2, .8, .35, 1); set(TYRE, 0x12141a, .82, 0, 0, 1); set(CHROME, 0xe4e9f2, .06, 1, 0, 1); set(AMBER, 0xd9852a, .3, 0, 0, 1); return { uCol: { value: C }, uMat: { value: S } };
+};
+export const ENV = { uEnv: { value: null }, uEnvOn: { value: 0 } };
+export function makeCarModel(ghost = false, look = CARS[0].look, rank = 0) {
+  const B = parts['car' + rank], wing = look.wing && parts['wing' + look.wing], [solid, clear] = join([[B], ...(wing ? [[wing, 0, B.anchor[0], B.anchor[1]]] : []), [parts.lantern, 0, 1.322, -.4], [parts.steer, .34, B.belt - .01, .2]]);
+  const uniforms = { ...flat(look, rank), ...ENV, uBrake: { value: 0 }, uRip: { value: 0 }, uBelt: { value: B.belt }, uStyle: { value: look.style }, uTrim: { value: col(TRIMS[look.trim].c) } };   // uRip: 1 leaves the roof out, 2 draws only the roof
+  const make = (un, see) => new THREE.ShaderMaterial({ uniforms: { ...U, ...un }, vertexShader: VERT, fragmentShader: FRAG(see), ...(see ? blend(THREE.OneFactor, THREE.OneMinusSrcAlphaFactor, THREE.ZeroFactor, THREE.OneMinusSrcAlphaFactor) : {}) });
+  const mat = ghost ? new THREE.ShaderMaterial({ ...VEIL, uniforms: { ...U, uA: { value: .3 } }, vertexShader: 'attribute vec4 aN; varying vec3 vN,vP; void main(){ vec4 w=modelMatrix*vec4(position,1.); vN=mat3(modelMatrix)*aN.xyz; vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }', fragmentShader: 'varying vec3 vN,vP; uniform float uA; void main(){ float f=1.-abs(dot(normalize(vN),normalize(cameraPosition-vP))); gl_FragColor=vec4(vec3(.62,.84,1.),uA*(.10+f*f*.9)); }' }) : make(uniforms, false);
+  const root = new THREE.Group(), shell = new THREE.Group(), own = []; root.add(shell); const put = (to, g, m, order = 0) => { const o = new THREE.Mesh(g, m); o.renderOrder = order; to.add(o); return o; }; own.push(mat); put(shell, solid, mat);
+  let roof = null; if (!ghost) { const glass = make(uniforms, true), un = { ...uniforms, uRip: { value: 2 } }, r1 = make(un, false), r2 = make(un, true); own.push(glass, r1, r2); put(shell, clear, glass, 4); roof = new THREE.Mesh(solid, r1); put(roof, clear, r2, 4); roof.matrixAutoUpdate = roof.frustumCulled = roof.visible = false; roof.children[0].frustumCulled = false; }
+  const [wg] = join([[parts.tyre], [parts['rim' + look.rims]]]), [cg] = join([[parts.caliper]]), wheels = AXLES.map(([x, z]) => { const h = new THREE.Group(), turn = new THREE.Group(); h.position.set(x, .31, z); if (x < 0) turn.rotation.y = Math.PI; h.add(turn); const m = put(turn, wg, mat); if (!ghost) put(turn, cg, mat); root.add(h); return { h, m, s: x < 0 ? -1 : 1 }; });
   let spinF = 0, spinR = 0;
-  return { root, shell, roof, uniforms, mat, setMotion(c, dt) {
+  return { root, shell, roof, uniforms, mat, info: B, dispose() { for (const g of [solid, clear, wg, cg]) g.dispose(); own.forEach(m => m.dispose()); }, setMotion(c, dt) {
     shell.rotation.set(-c.pitch * .0085, 0, c.roll * .0135, 'YXZ'); shell.position.y = -Math.abs(c.roll) * .002;
-    spinF += c.wf * dt; spinR += c.w * dt; for (let i = 0; i < 4; i++) { const f = i < 2; wheels[i].h.rotation.y = f ? c.delta : 0; wheels[i].m.rotation.x = f ? spinF : spinR; wheels[i].h.position.y = .31 + (i % 2 ? 1 : -1) * c.roll * .0012; }
+    // a wheel turning faster than about a fifth of a spoke gap a picture would seem to stand still or run backwards
+    const turn = w => Math.max(-.45, Math.min(.45, w * dt)); spinF += turn(c.wf); spinR += turn(c.w); wheels.forEach((w, i) => { const f = i < 2; w.h.rotation.y = f ? c.delta : 0; w.m.rotation.x = (f ? spinF : spinR) * w.s; w.h.position.y = .31 + (i % 2 ? 1 : -1) * c.roll * .0012; });
   } };
+}
+/** The live picture of the surroundings that the paint reflects: one side of a small cube is drawn each frame. */
+export class Around {
+  constructor() { this.n = 0; this.size = 0; }
+  resize(s) { if (s === this.size) return; this.target?.dispose(); this.target = s ? new THREE.WebGLCubeRenderTarget(s, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }) : null; this.size = s; this.cube = s ? new THREE.CubeCamera(.4, 900, this.target) : null; this.fresh = true; ENV.uEnv.value = null; ENV.uEnvOn.value = 0; }
+  draw(rd, scene, view, x, y, z) {
+    if (!this.target || (view.mirror.on && !view.fresh && !this.fresh && (this.odd = !this.odd))) return;   // a road with a mirror picture of its own gets every other frame
+    const C = this.cube, W = view.world, hide = [view.car.root, view.ghost.root, view.shadow, view.tail, view.flames.mesh, view.car.roof], was = hide.map(o => o.visible), pbr = U.uPbr.value, mir = U.uMir.value, on = U.uMirOn.value.toArray();
+    if (C.coordinateSystem !== rd.coordinateSystem) { C.coordinateSystem = rd.coordinateSystem; C.updateCoordinateSystem(); for (const c of C.children) c.layers.set(1); }
+    C.position.set(x, y + .95, z); C.updateMatrixWorld(); hide.forEach(o => { o.visible = false; }); U.uPbr.value = 0; U.uMir.value = null; U.uMirOn.value.set(0, 0); ENV.uEnv.value = null; ENV.uEnvOn.value = 0;
+    for (const f of W.fields) if (f.mirror) f.mesh.count = f.close;
+    for (let k = view.fresh || this.fresh ? 6 : 1; k--;) { rd.setRenderTarget(this.target, this.n); rd.clear(); rd.render(scene, C.children[this.n]); this.n = (this.n + 1) % 6; }
+    for (const f of W.fields) f.mesh.count = f.shown; this.fresh = false; hide.forEach((o, i) => { o.visible = was[i]; }); U.uPbr.value = pbr; U.uMir.value = mir; U.uMirOn.value.fromArray(on); ENV.uEnv.value = this.target.texture; ENV.uEnvOn.value = 1; rd.setRenderTarget(null);
+  }
 }

@@ -14,11 +14,11 @@ export const PAINTS = list([['Night white', 0xd8dce0], ['Lantern red', 0xe2452c]
 export const TRIMS = list([['Soot', 0x1d2029], ['Cream', 0xf3e6cc], ['Red', 0xd23a28], ['Blue', 0x2f62c8], ['Gold', 0xc9963e], ['Silver', 0xa9b4c6]]);
 export const RIMCOLS = list([['Silver', 0xd3d9e4], ['Gold', 0xd9b052], ['White', 0xf4f4f0], ['Black', 0x3a3f4e], ['Red', 0xd0402c]]);
 const names = (...a) => a.map(name => ({ name }));
-export const LOOKS = [['paint', 'Paint', PAINTS], ['trim', 'Second colour', TRIMS], ['style', 'Pattern', names('Two-tone', 'Bonnet', 'Stripes', 'One colour')], ['rims', 'Wheels', names('Four spoke', 'Eight spoke', 'Dish')], ['rimc', 'Wheel colour', RIMCOLS], ['wing', 'Wing', names('None', 'Lip', 'Low', 'Tall', 'Twin')]];
+export const LOOKS = [['paint', 'Paint', PAINTS], ['trim', 'Second colour', TRIMS], ['style', 'Pattern', names('Two-tone', 'Bonnet', 'Stripes', 'One colour')], ['rims', 'Wheels', names('Six spoke', 'Ten spoke', 'Deep dish')], ['rimc', 'Wheel colour', RIMCOLS], ['wing', 'Wing', names('None', 'Lip', 'Low', 'Tall', 'Twin')]];
 const look = (paint, trim, style, rims, rimc, wing) => ({ paint, trim, style, rims, rimc, wing });
-// roof: how tall the cabin is. nose, tail: how far they reach. Each rank sits lower and longer than the last.
+// The bodies themselves are in dev/car/car.py. Each rank sits lower and longer than the last.
 export const CARS = [
-  { name: 'Spark', look: look(0, 0, 0, 1, 0, 1), roof: 1.06, nose: .9, tail: .92 }, { name: 'Ember', look: look(1, 1, 1, 0, 1, 2), roof: 1, nose: 1, tail: 1 }, { name: 'Torch', look: look(2, 5, 2, 1, 1, 2), roof: .97, nose: 1.12, tail: 1.05 },
-  { name: 'Blaze', look: look(4, 0, 1, 1, 3, 3), roof: .93, nose: 1.25, tail: 1.15 }, { name: 'Beacon', look: look(7, 2, 0, 2, 4, 3), roof: .89, nose: 1.4, tail: 1.3 }, { name: 'Wildfire', look: look(6, 4, 2, 2, 1, 4), roof: .85, nose: 1.6, tail: 1.45 }];
+  { name: 'Spark', look: look(0, 0, 0, 1, 0, 1) }, { name: 'Ember', look: look(1, 1, 1, 0, 1, 2) }, { name: 'Torch', look: look(2, 5, 2, 1, 1, 2) },
+  { name: 'Blaze', look: look(4, 0, 1, 1, 3, 3) }, { name: 'Beacon', look: look(7, 2, 0, 2, 4, 3) }, { name: 'Wildfire', look: look(6, 4, 2, 2, 1, 4) }];
 /** Makes looks read from storage safe to use. */
 export const checked = a => CARS.map((c, i) => { const o = { ...c.look }, s = a?.[i]; if (s) for (const [k, , l] of LOOKS) if (Number.isInteger(s[k]) && l[s[k]]) o[k] = s[k]; return o; });

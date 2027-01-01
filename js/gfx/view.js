@@ -1,6 +1,6 @@
 // Draws a run: camera, car, effects, glow and the printed-paper finish. Picks a quality level that keeps the frame rate up.
-import { THREE, U, V3, VEIL, clamp, lerp, smooth, quadGeo } from './kit.js';
-import { makeCarModel } from './car.js';
+import { THREE, U, V3, VEIL, blend, clamp, lerp, smooth, quadGeo } from './kit.js';
+import { Around, makeCarModel } from './car.js';
 import { buildWorld, worldSteps } from './world.js';
 import { Things } from './things.js';
 import { surfaces, surfaceSteps } from './surface.js';
@@ -11,11 +11,11 @@ import { Marks, Smoke, Sparks, Flames } from './fx.js';
 import { CAR, wrap } from '../physics.js';
 import { reach } from '../run.js';
 
-// pbr: surface textures and real highlights. dense: share of the extra roadside plants. grass: share of the plain grass. mirror: size of the mirror picture (0 is off). beams: steps through the air (0 is off).
+// pbr: surface textures and real highlights. dense: share of the extra roadside plants. grass: share of the plain grass. mirror: size of the mirror picture (0 is off). beams: steps through the air (0 is off). env: size of the live picture the car's paint reflects (0 guesses it instead).
 // The colour grade is on at every level: it costs nothing extra.
 export const LEVELS = [
-  { name: 'Low', scale: .6, bloom: 0, aa: 0, smoke: 130, blur: 0, pbr: 0, dense: 0, grass: .4, mirror: 0, beams: 0 }, { name: 'Medium', scale: .78, bloom: 1, aa: 0, smoke: 230, blur: 0, pbr: 1, dense: .5, grass: 1, mirror: 0, beams: 6 },
-  { name: 'High', scale: .95, bloom: 1, aa: 0, smoke: 340, blur: 1, pbr: 1, dense: .75, grass: 1, mirror: .3, beams: 8 }, { name: 'Full', scale: 1, bloom: 1, aa: 4, smoke: 420, blur: 1, pbr: 1, dense: 1, grass: 1, mirror: .5, beams: 14 }];
+  { name: 'Low', scale: .6, bloom: 0, aa: 0, smoke: 130, blur: 0, pbr: 0, dense: 0, grass: .4, mirror: 0, beams: 0, env: 0 }, { name: 'Medium', scale: .78, bloom: 1, aa: 0, smoke: 230, blur: 0, pbr: 1, dense: .5, grass: 1, mirror: 0, beams: 6, env: 0 },
+  { name: 'High', scale: .95, bloom: 1, aa: 0, smoke: 340, blur: 1, pbr: 1, dense: .75, grass: 1, mirror: .3, beams: 8, env: 128 }, { name: 'Full', scale: 1, bloom: 1, aa: 4, smoke: 420, blur: 1, pbr: 1, dense: 1, grass: 1, mirror: .5, beams: 14, env: 256 }];
 const reflected = o => o.traverse(q => q.layers.enable(1));
 
 const mode_ = o => o.mode === 'finale' ? 1 + .45 * smooth(.4, 4, o.since || 0) : 1;
@@ -26,8 +26,10 @@ export class View {
     this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(60, 1, .25, 3200); this.car = makeCarModel(); this.ghost = makeCarModel(true); this.ghost.root.visible = false;
     this.marks = new Marks(); this.smoke = new Smoke(); this.sparks = new Sparks(); this.flames = new Flames();
     this.shadow = new THREE.Mesh(quadGeo().rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ ...VEIL, side: THREE.DoubleSide, vertexShader: 'varying vec2 q; void main(){ q=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 q; void main(){ vec2 a=max(abs(q)-vec2(.45,.62),0.)/vec2(.55,.38); gl_FragColor=vec4(.02,.03,.08,.72*pow(max(0.,1.-length(a)),1.5)); }' })); this.shadow.scale.set(1.35, 1, 2.6); this.shadow.renderOrder = 3;
+    // red light the tail lamps throw on the road, much stronger when braking
+    this.tail = new THREE.Mesh(quadGeo().rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ ...blend(THREE.OneFactor, THREE.OneFactor, THREE.ZeroFactor, THREE.OneFactor), side: THREE.DoubleSide, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 q; void main(){ q=position.xz; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'varying vec2 q; uniform float k; void main(){ float r=length(q*vec2(1.,1.)), a=max(0.,1.-r); gl_FragColor=vec4(vec3(1.,.07,.03)*a*a*k,0.); }' })); this.tail.scale.set(1.9, 1, 1.9); this.tail.renderOrder = 3; this.scene.add(this.tail);
     this.scene.add(this.car.root, this.ghost.root, this.marks.mesh, this.marks.glow, this.smoke.mesh, this.sparks.mesh, this.flames.mesh, this.shadow);
-    this.mirror = new Mirror(); reflected(this.car.root); this.flames.mesh.layers.enable(1); this.grade = GRADES.harbour;
+    this.mirror = new Mirror(); this.around = new Around(); reflected(this.car.root); this.flames.mesh.layers.enable(1); this.grade = GRADES.harbour;
     this.level = 2; this.auto = true; this.calm = false; this.shake = 0; this.kick = 0; this.pos = new V3(); this.look = new V3(); this.dir = 0; this.time = 0; this.puffT = 0; this.punch = 0; this.w = this.h = 0; this.ft = []; this.hold = 0; this.flameSize = 0;
     // post
     const pass = (fs, un) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: 'varying vec2 u; ' + fs, uniforms: un, depthTest: false, depthWrite: false });
@@ -48,8 +50,8 @@ export class View {
   }
   /** Rebuilds the car after a change in the garage. */
   setCar(look, rank) {
-    const old = this.car; this.car = makeCarModel(false, look, rank); reflected(this.car.root); this.scene.add(this.car.root, this.car.roof); this.scene.remove(old.root); if (old.roof) { this.scene.remove(old.roof); old.roof.material.dispose(); }
-    old.root.traverse(o => o.geometry?.dispose()); old.mat.dispose();
+    const old = this.car; this.car = makeCarModel(false, look, rank); reflected(this.car.root); this.scene.add(this.car.root, this.car.roof); this.scene.remove(old.root); this.scene.remove(old.roof);
+    old.dispose();
   }
   setBeast(b) { this.beast = b; this.things = new Things(); reflected(b.mesh); this.scene.add(b.mesh, this.things.group); }
   /** setCourse without freezing the page: builds in short slices, then lets the browser prepare the shaders in the background. */
@@ -75,7 +77,7 @@ export class View {
     // never draw more than about a 1366x768 screen's worth of pixels at High (the trailer sets full)
     const cap = this.full ? 1 : Math.min(1, Math.sqrt(1366 * 768 * 1.15 / (W * H * dpr * dpr))), s = L.scale * dpr * cap; this.rd.setPixelRatio(dpr * cap); this.rd.setSize(W, H, false);
     const rw = Math.max(2, Math.round(W * s)), rh = Math.max(2, Math.round(H * s)); for (const k of ['rt', 'a1', 'b1', 'a2', 'b2', 'v1', 'v2']) { this[k]?.depthTexture?.dispose(); this[k]?.dispose(); this[k] = null; }
-    const mk = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, ...o }); this.rt = mk(rw, rh, { depthBuffer: true, samples: L.aa, ...(L.beams ? { depthTexture: new THREE.DepthTexture(rw, rh, THREE.UnsignedIntType) } : {}) }); const q = (a, d) => Math.max(2, Math.round(a / d)); this.a1 = mk(q(rw, 4), q(rh, 4)); this.b1 = mk(q(rw, 4), q(rh, 4)); this.a2 = mk(q(rw, 12), q(rh, 12)); this.b2 = mk(q(rw, 12), q(rh, 12)); if (L.beams) { this.v1 = mk(q(rw, 4), q(rh, 4)); this.v2 = mk(q(rw, 4), q(rh, 4)); } this.mirror.size(L.mirror ? q(rw, 1 / L.mirror) : 0, q(rh, 1 / (L.mirror || 1))); this.rw = rw; this.rh = rh;
+    const mk = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, ...o }); this.rt = mk(rw, rh, { depthBuffer: true, samples: L.aa, ...(L.beams ? { depthTexture: new THREE.DepthTexture(rw, rh, THREE.UnsignedIntType) } : {}) }); const q = (a, d) => Math.max(2, Math.round(a / d)); this.a1 = mk(q(rw, 4), q(rh, 4)); this.b1 = mk(q(rw, 4), q(rh, 4)); this.a2 = mk(q(rw, 12), q(rh, 12)); this.b2 = mk(q(rw, 12), q(rh, 12)); if (L.beams) { this.v1 = mk(q(rw, 4), q(rh, 4)); this.v2 = mk(q(rw, 4), q(rh, 4)); } this.mirror.size(L.mirror ? q(rw, 1 / L.mirror) : 0, q(rh, 1 / (L.mirror || 1))); this.rw = rw; this.rh = rh; this.around.resize(L.env);
     this.cam.aspect = W / H; this.cam.updateProjectionMatrix();
   }
   /** Watches real frame times and moves the quality level: down quickly, up slowly and only once per level. */
@@ -93,7 +95,7 @@ export class View {
     const ry = o.y ?? P.y, X = pose.x, Z = pose.z, Hh = pose.h, sh = Math.sin(Hh), ch = Math.cos(Hh), heat = run.alive ? run.heat : 0;
     const slope = run.course.g[P.i] * Math.cos(Hh - P.h);
     this.car.root.position.set(X, ry, Z); this.car.root.rotation.set(-Math.atan(slope), Hh, 0, 'YXZ'); if (o.tilt) { this.car.root.position.y -= o.tilt.drop; this.car.root.rotation.z += o.tilt.roll; this.car.root.rotation.x += o.tilt.pitch; } this.car.setMotion(c, dt); this.car.uniforms.uBrake.value = o.brake ? 1 : 0; this.car.root.visible = !o.inside;
-    this.shadow.position.set(X, ry + .03, Z); this.shadow.rotation.set(-Math.atan(slope), Hh, 0, 'YXZ');
+    this.shadow.position.set(X, ry + .03, Z); this.shadow.rotation.set(-Math.atan(slope), Hh, 0, 'YXZ'); { const T = this.tail, b = this.car.info.tail - 1.0; T.position.set(X + sh * b, ry + slope * b + .035, Z + ch * b); T.rotation.copy(this.shadow.rotation); T.material.uniforms.k.value += ((o.brake ? .62 : .17) - T.material.uniforms.k.value) * Math.min(1, dt * 14 + (this.snap ? 1 : 0)); T.visible = !o.inside; }
     U.uCar.value.set(X + sh * 1.6, ry + .8, Z + ch * 1.6); U.uCarF.value.set(sh, slope - .06, ch).normalize();
     // flame
     const want = run.alive ? .3 + heat * .62 : 0; this.flameSize += (want - this.flameSize) * Math.min(1, dt * (want > this.flameSize ? 9 : 14)); const fl = this.flameSize, bx = X - sh * .4 , bz = Z - ch * .4, by = ry + 1.42;
@@ -121,25 +123,30 @@ export class View {
 
     // draw
     const rd = this.rd, wide = this.mode === 'finale' || this.mode === 'poster', airK = L.beams ? this.mode === 'finale' ? 1 - smooth(.4, 2.5, o.since || 0) : 1 : 0; rd.info.reset(); this.cam.updateMatrixWorld(); this.world.cull(this.cam, wide, L.dense, L.grass);
-    U.uPbr.value = L.pbr; U.uHalo.value = 1 - .4 * airK; this.marks.glow.visible = !!L.bloom; this.mirror.draw(rd, this.scene, this.cam, this, run, X, ry, Z, dt); this.fresh = false;
+    U.uPbr.value = L.pbr; U.uHalo.value = 1 - .4 * airK; this.marks.glow.visible = !!L.bloom; this.around.draw(rd, this.scene, this, X, ry, Z); this.mirror.draw(rd, this.scene, this.cam, this, run, X, ry, Z, dt); this.fresh = false;
     rd.setRenderTarget(this.rt); rd.setClearColor(0, 0); rd.clear(); rd.render(this.scene, this.cam); this.marks.sent(); this.calls = rd.info.render.calls; this.tris = rd.info.render.triangles;
     const run1 = (m, tgt) => { this.q.material = m; rd.setRenderTarget(tgt); rd.render(this.qs, this.qc); };
     this.air = airK > .01; if (this.air) { const B = this.beamU, E = B.eye.value, M = this.m4 ??= new THREE.Matrix4(), v = this.v3 ??= new V3(), see = Bq && !eat && this.beast; B.dep.value = this.rt.depthTexture; B.from.value.copy(this.cam.position); B.iPV.value.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse).invert(); B.thick.value = clamp(.55 + this.world.theme.fogD * 110, .8, 1.5); if (see) { this.beast.mesh.updateMatrixWorld(); B.eyeF.value.set(Math.sin(Bq.h), (Bq.slope || 0) - .05, Math.cos(Bq.h)).normalize(); } for (const i of [0, 1]) { if (see) this.beast.eye(i, v, M); E[i].set(v.x, v.y, v.z, see ? 1 : 0); }
       run1(this.mBeam[this.level], this.v1); const S = this.mBlur.uniforms, w = this.v1.width, h = this.v1.height; S.t.value = this.v1.texture; S.px.value.set(1 / w, 0); run1(this.mBlur, this.v2); S.t.value = this.v2.texture; S.px.value.set(0, 1 / h); run1(this.mBlur, this.v1); }
     if (L.bloom) { const D = this.mDown.uniforms, Bm = this.mBlur.uniforms; D.t.value = this.rt.texture; D.px.value.set(1 / this.rw, 1 / this.rh); run1(this.mDown, this.a1); const bl = (s, d, x, y) => { Bm.t.value = s.texture; Bm.px.value.set(x / d.width, y / d.height); run1(this.mBlur, d); }; bl(this.a1, this.b1, 1, 0); bl(this.b1, this.a1, 0, 1); bl(this.a1, this.b2, 1, 0); bl(this.b2, this.a2, 0, 1); bl(this.a2, this.b2, 2, 0); bl(this.b2, this.a2, 0, 2); }
-    const O = this.mOut.uniforms; O.t.value = this.rt.texture; O.b1.value = this.a1.texture; O.b2.value = this.a2.texture; O.air.value = this.v1?.texture || null; O.airK.value = airK; O.shade.value.set(...this.grade.shade); O.light.value.set(...this.grade.light); O.pop.value = this.grade.pop; O.sat.value = this.grade.sat; O.bloom.value = L.bloom; O.asp.value = this.cam.aspect; O.speed.value = L.blur && !calm && this.mode === 'chase' ? clamp((c.speed - 11) / 20, 0, 1) : 0; O.warm.value += ((run.alive ? heat : 0) - O.warm.value) * Math.min(1, dt * 4); this.punch *= Math.exp(-dt * 5); O.flash.value = calm ? 0 : this.punch * .25; O.dread.value += ((Bq ? Bq.near ** 2 : 0) - O.dread.value) * Math.min(1, dt * 4); O.fade.value = mode_(o) * (o.fade ?? 1); run1(this.mOut, null);
+    const O = this.mOut.uniforms; O.t.value = this.rt.texture; O.b1.value = this.a1.texture; O.b2.value = this.a2.texture; O.air.value = this.v1?.texture || null; O.airK.value = airK; O.shade.value.set(...this.grade.shade); O.light.value.set(...this.grade.light); O.pop.value = this.grade.pop; O.sat.value = this.grade.sat; O.bloom.value = L.bloom; O.asp.value = this.cam.aspect; O.speed.value = L.blur && !calm && (this.mode === 'chase' || this.mode === 'bonnet') ? clamp((c.speed - 11) / 20, 0, 1) : 0; O.warm.value += ((run.alive ? heat : 0) - O.warm.value) * Math.min(1, dt * 4); this.punch *= Math.exp(-dt * 5); O.flash.value = calm ? 0 : this.punch * .25; O.dread.value += ((Bq ? Bq.near ** 2 : 0) - O.dread.value) * Math.min(1, dt * 4); O.fade.value = mode_(o) * (o.fade ?? 1); run1(this.mOut, null);
   }
   camera(run, X, Y, Z, H, dt, o) {
     const c = run.car, cam = this.cam, mode = this.mode = o.mode || 'chase', tall = clamp(1.25 - cam.aspect, 0, .75), calm = this.calm;
     if (mode === 'chase') {
       // sit between where the car points and where it is going, so a slide is seen from the side
       const going = c.speed > 3 ? H + c.beta * .62 : H; if (this.snap) this.dir = going; this.dir += wrap(going - this.dir) * (1 - Math.exp(-dt * 6.5)); this.dir = wrap(this.dir);
-      const v = clamp(c.speed / 26, 0, 1.2), back = 5.5 + v * 1.1 + tall * 2.2, up = 2.15 + tall * 1.5 - v * .2, sd = Math.sin(this.dir), cd = Math.cos(this.dir), gy = run.course.g[run.pos.i];
+      const v = clamp(c.speed / 26, 0, 1.2), back = 5.5 + v * 1.1 + tall * 2.2, up = 1.92 + tall * 1.5 - v * .15, sd = Math.sin(this.dir), cd = Math.cos(this.dir), gy = run.course.g[run.pos.i];
       this.lag = this.snap ? 0 : (this.lag || 0) + (clamp(c.ax, -9, 9) * .06 - (this.lag || 0)) * Math.min(1, dt * 4); const b = back + this.lag;
       const tx = X - sd * b, tz = Z - cd * b; let ty = Y + up - gy * b * .8; ty = Math.max(ty, this.world.height(tx, tz) + .8); this.cy = this.snap || this.cy === undefined ? ty : this.cy + (ty - this.cy) * Math.min(1, dt * 9);
       this.shake *= Math.exp(-dt * 6); const s = calm ? 0 : this.shake + v * v * .012 + (run.sliding ? .006 : 0), n = this.time * 34; cam.position.set(tx + Math.sin(n) * s, this.cy + Math.sin(n * 1.31 + 1) * s, tz + Math.cos(n * .9) * s);
       const f = 5 + v * 4; this.look.set(X + sd * f, Y + .95 + gy * f * .7, Z + cd * f); cam.up.set(0, 1, 0); cam.lookAt(this.look); if (!calm) cam.rotateZ(clamp(-c.r * .022, -.05, .05));
-      const fov = 58 + (calm ? 5 : 20 * v * v + this.punch * 3) + tall * 14; this.fov = this.snap ? fov : lerp(this.fov, fov, Math.min(1, dt * 5));
+      const fov = 55 + (calm ? 5 : 20 * v * v + this.punch * 3) + tall * 14; this.fov = this.snap ? fov : lerp(this.fov, fov, Math.min(1, dt * 5));
+    } else if (mode === 'bonnet') { // just ahead of the windscreen, looking over the paint
+      const B = this.car.info, sd = Math.sin(H), cd = Math.cos(H), gy = run.course.g[run.pos.i] * Math.cos(H - run.pos.h), v = clamp(c.speed / 26, 0, 1.2), f = .50, n = this.time * 34, k = calm ? 0 : this.shake * .5 + v * v * .006;
+      // turn a little towards where the car is going, so the road stays in view in a slide
+      const turn = c.speed > 3 ? clamp(c.beta * .55, -.5, .5) : 0; if (this.snap || this.glance === undefined) this.glance = turn; this.glance += (turn - this.glance) * (1 - Math.exp(-dt * 7)); this.dir = H; const a = H + this.glance;
+      this.shake *= Math.exp(-dt * 6); cam.position.set(X + sd * f, Y + B.belt + .30 + gy * f + Math.sin(n) * k, Z + cd * f); cam.up.set(0, 1, 0); cam.lookAt(X + sd * f + Math.sin(a) * 10, Y + B.belt - .55 + gy * 10.5, Z + cd * f + Math.cos(a) * 10); if (!calm) cam.rotateZ(clamp(c.roll * .02, -.04, .04)); this.fov = 62 + (calm ? 3 : 12 * v * v) + tall * 14;
     } else if (mode === 'back') { // over the boot, looking at what follows
       const sd = Math.sin(H), cd = Math.cos(H), gy = run.course.g[run.pos.i], q = o.beast, bx = q ? q.x - X : -sd * 20, bz = q ? q.z - Z : -cd * 20, far = Math.hypot(bx, bz) || 1, w = q ? .75 : 0, ax = -sd * (1 - w) + bx / far * w, az = -cd * (1 - w) + bz / far * w;
       cam.position.set(X - sd * .75, Y + 1.72 + tall * .3, Z - cd * .75); cam.lookAt(X - sd * .75 + ax * 12, Y + .9 - gy * 12, Z - cd * .75 + az * 12); this.fov = 52 + tall * 16; this.snap = true; const n = this.time * 34, k = calm ? 0 : .008 * clamp(c.speed / 20, 0, 1); cam.position.y += Math.sin(n) * k; if (Math.abs(cam.fov - this.fov) > .02) { cam.fov = this.fov; cam.updateProjectionMatrix(); } return;

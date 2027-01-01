@@ -3,6 +3,7 @@ import { THREE, U, LIGHT, GLOW, VEIL, lit, Mesher, sprites, quadGeo, col, clamp,
 import { SHOULDER, rng } from '../course.js';
 import { LAYER } from './surface.js';
 import { Field, besideSteps } from './scatter.js';
+import { firs, maples, treeMaterial } from './trees.js';
 
 const THEMES = {
   harbour: { sky0: 0x10204a, sky1: 0x5b83b4, glow: 0xa9c6e2, fog: 0x3d5f90, fogD: .0036, ground: 0x47607a, high: 0x58708a, cut: 0x6d7c92, road: 0x4c5874, rail: 0xcfd6dd, rail2: 0x3a4d80, amb: 0x5c7cb0, low: 0x232f58, sea: 0, mist: [0, 6], moon: [.55, .3, .75], trees: 150, grass: 1900, houses: 34, boats: 12, base: (n, m) => -9 + 42 * n * n + 6 * m },
@@ -57,9 +58,12 @@ export function* worldSteps(course, quality = 2) {
   { const P = [], A = [], N = [], C = [], idx = [], cr = col(T.road), J = T.gutter ? 15 : 9;
     for (let i = 0; i < n; i++) { const e = w[i] / 2 + SHOULDER + .3, c = Math.cos(h[i]), s = Math.sin(h[i]); const q0 = w[i] / 2, across = T.gutter ? [e, q0 + .86, q0 + .74, q0 + .28, q0 + .16, q0 * .66, q0 * .33] : null; for (let j = 0; j < J; j++) { const d = across ? (j === 7 ? 0 : j < 7 ? -across[j] : across[14 - j]) : (j / (J - 1) * 2 - 1) * e, dip = across && (j === 2 || j === 3 || j === 11 || j === 12) ? .24 : 0; P.push(x[i] + c * d, y[i] + .015 * (1 - Math.abs(d) / e) - dip, z[i] - s * d); A.push(d, w[i] / 2, i); N.push(0, 1, 0); C.push(cr.r, cr.g, cr.b); if (i < n - 1 && j < J - 1) { const q = i * J + j; idx.push(q, q + J, q + 1, q + 1, q + J, q + J + 1); } } }
     const g = new THREE.BufferGeometry(); for (const [nme, a] of [['position', P], ['aR', A], ['normal', N], ['color', C]]) g.setAttribute(nme, new THREE.Float32BufferAttribute(a, 3)); g.setIndex(idx);
-    add(new THREE.Mesh(g, lit({ attr: 'attribute vec3 aR;', varying: 'varying vec3 vR;', vert: 'vR=aR;', layer: LAYER.asphalt, scale: .62, bump: .5, pre: 'uniform vec2 uFin;' + MIRROR, uniforms: { uFin: { value: new THREE.Vector2(course.start + 4, course.finish) } }, frag: `
+    add(new THREE.Mesh(g, lit({ attr: 'attribute vec3 aR;', varying: 'varying vec3 vR;', vert: 'vR=aR;', layer: LAYER.asphalt, scale: 1.45, bump: .42, pre: 'uniform vec2 uFin;' + MIRROR, uniforms: { uFin: { value: new THREE.Vector2(course.start + 4, course.finish) } }, frag: `
       float d=abs(vR.x), e=vR.y, far=length(vP-cameraPosition); float g1=uPbr>.5?clamp(tx.a*1.5-.25,0.,1.):vn(vP.xz*14.), g2=vn(vP.xz*.45), g3=vn(vec2(vR.x*2.2,vR.z*.09));
-      alb*=.80+.18*g1*smoothstep(60.,10.,far)+.24*g2+.16*g3;
+      alb*=.74+.20*g1*smoothstep(26.,5.,far)+.26*g2+.16*g3;
+      float lane=e*.5, worn=smoothstep(.55,.0,abs(abs(d-lane)-.78))*smoothstep(e,e-.8,d); alb*=1.-.13*worn; rough-=.10*worn;              // where wheels run, the stone is polished
+      vec2 pc=vec2(floor((vR.x+30.)/3.1),floor(vR.z/7.3)), pf=vec2(fract((vR.x+30.)/3.1),fract(vR.z/7.3)); float mend=step(.90,h21(pc+.7))*step(.12,pf.x)*step(pf.x,.9)*step(.15,pf.y)*step(pf.y,.8); alb*=1.-.22*mend;
+      float cr=abs(fract(vR.z*.031+vn(vec2(vR.x*.55,vR.z*.35))*.16+vR.x*.011*step(.5,vn(vP.xz*.03)))-.5), seal=smoothstep(.0016,.0006,cr)*step(.35,vn(vP.xz*.21+9.))*smoothstep(45.,12.,far); alb*=1.-.5*seal; rough=mix(rough,.35,seal);
       float sh=smoothstep(e-.05,e+.12,d); alb=mix(alb,${T.cloud ? 'vec3(.56,.65,.82)' : 'vec3(.36,.39,.45)'}*(.7+.5*vn(vP.xz*5.)),sh);
       ${T.gutter ? 'float gd=d-e; float lip=smoothstep(.02,.06,gd)*smoothstep(1.02,.98,gd); float ditch=smoothstep(.17,.25,gd)*smoothstep(.85,.77,gd); alb=mix(alb,vec3(.50,.52,.56)*(.75+.4*g1)*(.55+.45*step(.03,fract(vR.z/2.))),lip); alb*=1.-.72*ditch;' : ''}
       float wob=(vn(vP.xz*3.)-.5)*.07, line=smoothstep(.10,.06,abs(d-e+.34+wob)); float dash=smoothstep(.075,.045,abs(vR.x+wob*.5))*step(fract(vR.z/9.),.42);
@@ -118,11 +122,10 @@ export function* worldSteps(course, quality = 2) {
   const land = (X, Y) => T.sea !== 0 || Y > 1.6;
   // copies: the turn, size and tint of each come from the road's seed
   const inst = (geo, mat, list, fn, opt) => { if (!list.length) return; const f = new Field(geo, mat, list.map((p, i) => { const [ry, s, sy, tint] = fn(p, i); return [p[0], p[1], p[2], ry, s, sy, tint, tint, tint]; }), opt); fields.push(f); add(f.mesh); return f; };
-  { const m = new Mesher(), tk = col(0x3a3440), snowy = T.cloud, a = col(snowy ? 0x4a6690 : 0x2c5650), b = col(snowy ? 0x9db5da : 0x3f6f62); m.lathe([[.22, -1, tk, 0], [.14, 2.2, tk, 0]], 5);
-    [[1.75, 1.3, 3.6], [1.4, 2.9, 5.1], [1.0, 4.4, 6.5], [.6, 5.8, 7.9]].forEach(([r, y0, y1], i) => { m.lathe([[r * .2, y0 + .25, a, 0], [r, y0, a, 0]], 7, 0, 0, i * .5); m.lathe([[r, y0, a, 0], [r * .55, lerp(y0, y1, .45), b, 0], [0, y1, b, 0]], 7, 0, 0, i * .5); });
-    const mat = lit({ up: 'position.y*1.6', wind: .008, shiny: false, frag: 'alb*=.75+.25*smoothstep(0.,7.,vUp);' }), kinds = [m];
-    if (T.leaf) { kinds.length = 0; for (const [dk, lt] of T.leaf.map(q => q.map(col))) { const q = new Mesher(); q.lathe([[.24, -1, tk, 0], [.13, 3, tk, 0]], 5); [[1.75, 2.2, 5.4, 0, 0], [1.2, 3.8, 6.6, .7, .35], [1.1, 3.2, 5.6, -.75, -.4]].forEach(([r, y0, y1, X, Z], i) => { const h = y1 - y0; q.lathe([[0, y0, dk, 0], [r * .8, y0 + h * .12, dk, 0], [r, y0 + h * .42, dk, 0], [r * .72, y0 + h * .78, lt, 0], [0, y1, lt, 0]], 7, X, Z, i * .6); }); kinds.push(q); } }
-    const near = place(Math.round(T.trees * .55), 4.5, 26, land), far = place(Math.round(T.trees * .45), 26, 140, land); kinds.forEach((q, i) => inst(q.geo(), mat, [...near, ...far].filter((_, j) => j % kinds.length === i), () => { const s = .75 + rand() * .75; return [rand() * 6.3, s, s * (.85 + rand() * .5), .8 + rand() * .4]; }, { mirror: true, name: 'tree' })); }
+  { const mat = treeMaterial(T.cloud), pairs = T.leaf?.map(q => q.map(col)), dark = col(T.cloud ? 0x3c5478 : 0x1c3630), tip = col(T.cloud ? 0x7f9cc4 : 0x3d6450), full = pairs ? maples(pairs) : firs(dark, tip), plain = pairs ? maples(pairs, true) : firs(dark, tip, true), CLOSE = 64;
+    const near = place(Math.round(T.trees * .55), 4.5, 26, land), far = place(Math.round(T.trees * .45), 26, 140, land), all = [...near, ...far].map(p => { const s = .75 + rand() * .75; return [p, [rand() * 6.3, s, s * (.85 + rand() * .5), .8 + rand() * .4]]; });
+    // close to the camera every bough is there; farther off a plainer tree stands in the same place
+    full.forEach((g, i) => { const own = all.filter((_, j) => j % full.length === i), list = own.map(q => q[0]), fn = (_, k) => own[k][1]; inst(g, mat, list, fn, { reach: CLOSE - 6, detail: true, mirror: true, name: 'tree' }); inst(plain[i], mat, list, fn, { from: CLOSE, mirror: true, name: 'tree' }); }); }
   { const m = new Mesher(), c = col(T.cloud ? 0x8fa5c8 : 0x66748c); const rockFar = { value: 220 }; m.lathe([[.9, -.5, c, 0], [1.1, .3, c, 0], [.62, .95, c, 0], [0, 1.15, c, 0]], 6); inst(m.geo(), lit({ layer: LAYER.rock, scale: .45, far: rockFar }), place(150, 1.6, 60, land), () => { const s = .35 + rand() * rand() * 2; return [rand() * 6.3, s, s * (.6 + rand() * .7), .75 + rand() * .4]; }, { reach: 220, far: rockFar, name: 'rock' }); }
   const grassFar = { value: 95 }; if (T.grass) { const m = new Mesher(), a = col(0x3a6260), b = col(0x7fa890); for (let i = 0; i < 6; i++) { const t = i * 1.05, r = .12 + .1 * (i % 3), X = Math.sin(t) * r, Z = Math.cos(t) * r, hh = .55 + .22 * (i % 3), lx = Math.sin(t) * .28, lz = Math.cos(t) * .28, ox = Math.cos(t) * .05, oz = -Math.sin(t) * .05; m.tri([X - ox, -.2, Z - oz], [X + ox, -.2, Z + oz], [X + lx, hh, Z + lz], i % 2 ? a : b); }
     const p = m.geo(); for (let i = 0; i < p.attributes.normal.count; i++) p.attributes.normal.setXYZ(i, 0, 1, 0); inst(p, lit({ side: THREE.DoubleSide, up: 'position.y', wind: .06, far: grassFar, shiny: false, frag: 'n=vec3(0.,1.,0.); alb*=.6+.7*vUp;' }), place(Math.round(T.grass * (quality ? 1 : .4)), 1.1, 15, land), () => { const s = .8 + rand() * .9; return [rand() * 6.3, s, s, .75 + rand() * .5]; }, { reach: 95, far: grassFar, name: 'grass' }); }
@@ -175,7 +178,7 @@ export function* worldSteps(course, quality = 2) {
     cull(cam, all, share, grass) {
       const m = cam.matrixWorld.elements, x = cam.position.x, z = cam.position.z, l = Math.hypot(m[8], m[10]) || 1, dx = -m[8] / l, dz = -m[10] / l, a = Math.atan2(dx, dz), key = `${all} ${share} ${grass}`; let t = Math.abs(a - cv.a); t = Math.min(t, 6.2832 - t);
       if (key === cv.key && (all || (x - cv.x) ** 2 + (z - cv.z) ** 2 < 25 && t < .2)) return; Object.assign(cv, { x, z, a, key });
-      for (const f of fields) { const every = all && !f.extra && f.name !== 'grass', R = every ? 1e6 : f.reach; if (f.far) f.far.value = every ? 1e7 : f.reach; f.pick(x, z, all ? 0 : dx, all ? 0 : dz, R + 6, f.extra ? share : f.name === 'grass' ? grass : 1); }
+      for (const f of fields) { const every = all && !f.extra && !f.detail && f.name !== 'grass', R = every ? 1e6 : f.reach; if (f.far) f.far.value = every ? 1e7 : f.reach; f.pick(x, z, all ? 0 : dx, all ? 0 : dz, R + 6, f.extra ? share : f.name === 'grass' ? grass : 1); }
     },
     dispose() { root.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); sp.g.dispose(); lm.material.dispose(); LM.dispose(); } };
 }
